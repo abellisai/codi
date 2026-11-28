@@ -188,4 +188,24 @@ public sealed class ExerciseEngineRegistryTests
 
         Assert.Equal("data", exception.ParamName);
     }
+
+    [Fact]
+    public void Quiz_DescrittoreDichiaraCatalogoVuotoERifiutaTipiEstranei()
+    {
+        var quiz = ExerciseEngineRegistry.Require(QuizEngine.Version, "engineVersion");
+
+        Assert.Equal(0, quiz.CheckpointSchemaVersion);
+        Assert.Equal(string.Empty, quiz.EntryPointBlock);
+        Assert.False(quiz.KnowsBlock(ExerciseBlockCatalog.CodiStart));
+        Assert.Null(quiz.Block(ExerciseBlockCatalog.CodiStart));
+
+        Assert.Throws<ArgumentException>(() => quiz.CreateData("parti non valide"));
+
+        var gridData = ExerciseEngineRegistry.Require(GridPathEngine.Version, "engineVersion").CreateData(
+            new ExerciseDefinitionParts(
+                ExerciseScene.Create(4, 4, new GridPosition(0, 0), GridDirection.East, [], new GridPosition(3, 3)),
+                ExerciseCompletion.Create(ExerciseCompletionKind.ReachCell, new GridPosition(3, 3)),
+                ExerciseFeedback.Create("Bravo!", "Ostacolo.")));
+        Assert.Throws<ArgumentException>(() => quiz.ValidateData(gridData));
+    }
 }

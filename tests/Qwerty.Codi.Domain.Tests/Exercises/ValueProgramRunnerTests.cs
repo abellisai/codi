@@ -351,6 +351,131 @@ public sealed class ValueProgramRunnerTests
         Assert.Equal(["3"], state.Output);
     }
 
+    [Fact]
+    public void Step_DopoLaConclusione_RestaFermoSenzaConsumarePassi()
+    {
+        var runner = ValueProgramRunner.Start(
+            [new ShowValue("show", new LiteralValue(1))], Variables, defaults: null, parameters: [], maxSteps: 20);
+        runner.RunToRest();
+
+        var after = runner.Step();
+
+        Assert.Equal(ValueRunStatus.Finished, after.State.Status);
+        Assert.Equal(string.Empty, after.Problem);
+    }
+
+    [Fact]
+    public void Resume_ConPercorsoVuotoOIndiceFuoriIntervallo_GestisceEntrambiICasi()
+    {
+        var program = new ValueInstruction[] { new ShowValue("show", new LiteralValue(5)) };
+        var initial = ValueProgramRunner.Start(program, Variables, defaults: null, parameters: [], maxSteps: 20).State;
+
+        var emptyPath = ValueProgramRunner.Resume(program, Variables, defaults: null, initial with { Frames = [] }, maxSteps: 20);
+        Assert.Equal(["5"], emptyPath.RunToRest().Output);
+
+        Assert.Throws<ArgumentException>(() => ValueProgramRunner.Resume(
+            program, Variables, defaults: null, initial with { Frames = [new ValueFrame(string.Empty, 99)] }, maxSteps: 20));
+    }
+
+    [Fact]
+    public void Resume_DentroUnRamoSeAltrimentiOUnCiclo_RiprendeDallaStessaIstruzione()
+    {
+        var program = new ValueInstruction[]
+        {
+            new IfElse(
+                "if",
+                new ValueComparison(new LiteralValue(1), ComparisonOperator.Greater, new LiteralValue(5)),
+                [new ShowValue("then", new LiteralValue(1))],
+                [new AskValue("ask", "Numero"), new ShowValue("else", new VariableValue("Numero"))]),
+        };
+
+        var waiting = Run(program, parameters: []);
+        Assert.Equal(ValueRunStatus.WaitingForValue, waiting.Status);
+
+        var resumed = ValueProgramRunner.Resume(program, Variables, defaults: null, WithValues(waiting, 9), maxSteps: 50);
+        var finished = resumed.RunToRest();
+
+        Assert.Equal(ValueRunStatus.Finished, finished.Status);
+        Assert.Equal(["9"], finished.Output);
+    }
+
+    [Fact]
+    public void ChangeVariable_ConVariabileNonDichiarataNonAssegnataODeltaInvalido_Rifiuta()
+    {
+        var undeclared = Run([new ChangeVariable("c1", "Ignota", new LiteralValue(1))], parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, undeclared.Status);
+        Assert.Contains("Ignota", undeclared.PauseReason, StringComparison.Ordinal);
+
+        var unassigned = Run([new ChangeVariable("c2", "Punti", new LiteralValue(1))], parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, unassigned.Status);
+        Assert.Contains("non ha ancora un valore", unassigned.PauseReason, StringComparison.Ordinal);
+
+        var badDelta = Run(
+            [
+                new SetVariable("s1", "Punti", new LiteralValue(1)),
+                new ChangeVariable("c3", "Punti", new VariableValue("Numero")),
+            ],
+            parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, badDelta.Status);
+    }
+
+    [Fact]
+    public void SetAskIfRepeatEdEspressioni_ConCasiLimiteOInvalidi_SeguonoLeRegoleDelMotore()
+    {
+        var badSet = Run([new SetVariable("s", "Punti", new VariableValue("Numero"))], parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, badSet.Status);
+
+        var badAsk = Run([new AskValue("a", "Ignota")], parameters: [1]);
+        Assert.Equal(ValueRunStatus.Refused, badAsk.Status);
+
+        var less = Run(
+            [
+                new IfElse(
+                    "ifL",
+                    new ValueComparison(new LiteralValue(2), ComparisonOperator.Less, new LiteralValue(5)),
+                    [new ShowValue("t", new LiteralValue(1))],
+                    []),
+            ],
+            parameters: []);
+        Assert.Equal(["1"], less.Output);
+
+        var equal = Run(
+            [
+                new IfElse(
+                    "ifE",
+                    new ValueComparison(new LiteralValue(5), ComparisonOperator.Equal, new LiteralValue(5)),
+                    [new ShowValue("t", new LiteralValue(2))],
+                    []),
+            ],
+            parameters: []);
+        Assert.Equal(["2"], equal.Output);
+
+        var badLeft = Run(
+            [new IfElse("ifBL", new ValueComparison(new VariableValue("Numero"), ComparisonOperator.Equal, new LiteralValue(1)), [], [])],
+            parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, badLeft.Status);
+
+        var badRight = Run(
+            [new IfElse("ifBR", new ValueComparison(new LiteralValue(1), ComparisonOperator.Equal, new VariableValue("Numero")), [], [])],
+            parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, badRight.Status);
+
+        var zeroLoop = Run([new RepeatTimes("r0", 0, [new ShowValue("s", new LiteralValue(9))])], parameters: []);
+        Assert.Equal(ValueRunStatus.Finished, zeroLoop.Status);
+        Assert.Empty(zeroLoop.Output);
+
+        var badAddLeft = Run([new ShowValue("s", new AddValue(new VariableValue("Numero"), new LiteralValue(1)))], parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, badAddLeft.Status);
+
+        var comparisonAsValue = Run(
+            [new ShowValue("s", new UnknownExpression())],
+            parameters: []);
+        Assert.Equal(ValueRunStatus.Refused, comparisonAsValue.Status);
+        Assert.Contains("confronto", comparisonAsValue.PauseReason, StringComparison.Ordinal);
+    }
+
+    private sealed record UnknownExpression : ValueExpression;
+
     private static ValueRunState Run(
         IReadOnlyList<ValueInstruction> program,
         IReadOnlyList<int> parameters,

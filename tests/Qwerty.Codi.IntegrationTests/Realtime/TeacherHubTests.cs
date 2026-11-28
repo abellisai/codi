@@ -71,6 +71,22 @@ public sealed class TeacherHubTests : IAsyncLifetime
         Assert.Empty(groups.Added);
     }
 
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task PostMessage_SuPartecipanteInesistente_DelegaAlDispatcherERifiutaConNotFound()
+    {
+        // Arrange
+        var sessionId = await SeedSessionAsync();
+        var hub = CreateHub(new FakeGroupManager(), ControllerContext());
+        var arguments = new PostTeacherMessageArguments(sessionId, Guid.NewGuid(), "Ciao", "chiave-1");
+
+        // Act
+        var failure = await Assert.ThrowsAsync<CodiRequestException>(() => hub.PostMessage(arguments));
+
+        // Assert
+        Assert.Equal(CodiErrorCodes.ResourceNotFound, failure.Code);
+    }
+
     private TeacherHub CreateHub(FakeGroupManager groups, CodiRequestContext context) =>
         new(_host.Executor, new StubContextProvider(context))
         {

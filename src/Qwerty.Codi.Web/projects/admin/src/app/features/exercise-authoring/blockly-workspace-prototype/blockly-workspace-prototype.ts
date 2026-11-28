@@ -95,6 +95,7 @@ export class BlocklyWorkspacePrototype implements OnDestroy {
 
     this.workspace = Blockly.inject(this.workspaceHost().nativeElement, {
       toolbox: prototypeToolbox,
+      sounds: false,
     });
     this.workspace.addChangeListener(() => this.countBlocks());
 

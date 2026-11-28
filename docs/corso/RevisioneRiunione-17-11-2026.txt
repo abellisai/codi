@@ -1,0 +1,48 @@
+4 Lezioni
+
+1) smontare il PC
+Spiegazione componenti e laboratorio con smontaggio
+
+2) Il binario
+Rappresentazione numeri e somme binarie
+
+gioco per capire il binario
+
+Spieghiamo la conversione da decimale a binario
+Carte con 0 ed 1 un byte 8 fare 3 byte
+
+usasiamo carte da uno.
+
+lavorare a coppie di gruppi da 4
+un gruppo base 10 altro gruppo base 2
+
+Noi diamo il numero in base 10 al primo gruppo che converte in binario il secondo gruppo da binario a decimale.
+
+6 gruppi da 4
+
+Facciamo anche le somme con esercizio 
+
+Scaletta lezione 2
+spiegazione binario
+esercizio binario
+spiegazione somme binarie
+esercizio somme
+
+
+3) Il computer umano
+Breve ripasso dei componenti del PC della somma binaria
+Laborario con gioco bambini che fanno il computer umano per sommare dei numeri in binario
+
+
+4) Variabili, condizioni, cicli
+Introduzione variabili con esempio di scatole
+le condizioni
+ciclo
+
+Laboratorio con software codì
+
+Prime due lezioni 
+3 dicembre
+10 dicembre 
+dalle 9 alle 11
+

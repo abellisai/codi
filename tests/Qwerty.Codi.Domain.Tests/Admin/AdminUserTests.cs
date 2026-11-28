@@ -213,6 +213,23 @@ public sealed class AdminUserTests
         Assert.Equal(9, user.WithRowVersion(9).RowVersion);
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Restore_ConInvariantiViolate_Rifiuta()
+    {
+        var id = Guid.NewGuid();
+        var norm = AdminUsername.Normalize("Maestra");
+
+        Assert.Throws<ArgumentException>(() =>
+            AdminUser.Restore(Guid.Empty, "Maestra", norm, Hash, "stamp", true, 0, null, Now, Now, 1));
+        Assert.Throws<ArgumentException>(() =>
+            AdminUser.Restore(id, " ", norm, Hash, "stamp", true, 0, null, Now, Now, 1));
+        Assert.Throws<ArgumentException>(() =>
+            AdminUser.Restore(id, "Maestra", norm, Hash, "stamp", true, -1, null, Now, Now, 1));
+        Assert.Throws<ArgumentException>(() =>
+            AdminUser.Restore(id, "Maestra", norm, Hash, "stamp", true, 0, null, Now, Now.AddMinutes(-1), 1));
+    }
+
     private static void Lock(AdminUser user, DateTimeOffset nowUtc)
     {
         for (var attempt = 0; attempt < AdminUser.MaxFailedAttempts; attempt++)

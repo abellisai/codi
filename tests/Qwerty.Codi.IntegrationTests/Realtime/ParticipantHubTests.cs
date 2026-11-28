@@ -280,6 +280,27 @@ public sealed class ParticipantHubTests : IAsyncLifetime
         Assert.Equal(2L, state.Epoch);
     }
 
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CommandAcknowledged_ConConnessioneSuperata_NotificaConnectionSuperseded()
+    {
+        var participant = await ParticipantAsync();
+        var clients = new FakeHubClients();
+        var hub = Hub(participant.Context, Caller("conn-vecchia"), new FakeGroupManager(), clients);
+
+        await hub.CommandAcknowledged(new CommandAcknowledgementArguments(
+            Guid.NewGuid(),
+            ParticipantProtocol.CurrentVersion,
+            1,
+            99,
+            CommandAcknowledgementOutcomes.Applied,
+            null,
+            null,
+            null));
+
+        Assert.Contains(clients.Sent, item => item.Method == ParticipantRealtimeEvents.ConnectionSuperseded);
+    }
+
     private ParticipantHub Hub(
         CodiRequestContext context,
         FakeHubCallerContext caller,

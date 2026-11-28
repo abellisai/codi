@@ -654,6 +654,7 @@ export class ParticipantSession implements OnInit {
       this.realtime.setPersistedRevision(attempt.projectRevision);
       this.preview.attach(attempt.attemptId, attempt.projectRevision);
       this.preview.publishNow(attempt.workspaceJson);
+      this.error.set('');
     } catch (failure) {
       if (generation === this.workLoadGeneration) this.error.set(toApiError(failure).message);
       throw failure;

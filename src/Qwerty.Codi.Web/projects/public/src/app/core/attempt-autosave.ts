@@ -42,7 +42,13 @@ export class AttemptAutosave {
 
   async attach(snapshot: ParticipantSnapshot, attempt: Attempt): Promise<void> {
     const key = `${snapshot.sessionId}:${snapshot.participantId}:${attempt.attemptId}`;
-    if (this.current?.copy.key === key && this.current.epoch === snapshot.connectionEpoch) return;
+    if (
+      this.current?.copy.key === key &&
+      this.current.epoch === snapshot.connectionEpoch &&
+      (this.current.attempt.rowVersion ?? '1') === (attempt.rowVersion ?? '1') &&
+      this.current.attempt.projectRevision === attempt.projectRevision
+    )
+      return;
     await this.store.prune().catch(() => undefined);
     const stored = await this.store.get(key).catch(() => null);
     const confirmed =

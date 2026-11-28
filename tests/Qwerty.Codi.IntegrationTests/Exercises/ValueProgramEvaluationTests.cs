@@ -212,6 +212,61 @@ public sealed class ValueProgramEvaluationTests
         Assert.Contains("quante volte ripetere", eccezione.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CompilazioneEValutazione_ConCasiLimiteOErroriStrutturali_ProduceDiagnosiChiare()
+    {
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(" ", Variables));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile("""{"blocks":{"blocks":"nope"}}""", Variables));
+
+        var dueAvvii = Doc(Start(Show("s1", Number("n1", 1))), Start(Show("s2", Number("n2", 2))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(dueAvvii, Variables));
+
+        var avvioInCatena = Doc(Start(Block("val_start", "s2")));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(avvioInCatena, Variables));
+
+        var comandoSconosciuto = Doc(Start(Block("val_magia", "m1")));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(comandoSconosciuto, Variables));
+
+        var cicloZero = Doc(Start(Repeat("r0", 0, Show("s", Number("n", 1)))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(cicloZero, Variables));
+
+        var valoreMancante = Doc(Start(Block("val_show", "s")));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(valoreMancante, Variables));
+
+        var numeroTroppoGrande = Doc(Start(Show("s", Number("n", ValueProgramEngine.MaxInteger + 1))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(numeroTroppoGrande, Variables));
+
+        var espressioneSconosciuta = Doc(Start(Show("s", Block("val_unknown", "u"))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(espressioneSconosciuta, Variables));
+
+        var seSenzaConfronto = Doc(Start(If("i", Number("n", 1), Show("s", Number("n2", 1)))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(seSenzaConfronto, Variables));
+
+        var relazioneSconosciuta = Doc(Start(If("i", Compare("c", Number("a", 1), "NotEqual", Number("b", 2)), Show("s", Number("n", 1)))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(relazioneSconosciuta, Variables));
+
+        var variabileVuota = Doc(Start(Set("s", "", Number("n", 1))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(variabileVuota, Variables));
+
+        var numeroNonNumerico = Doc(Start(Show("s", Field(Block("val_number", "n"), "NUM", "abc"))));
+        Assert.Throws<CodiRequestException>(() => ValueProgramJson.Compile(numeroNonNumerico, Variables));
+
+        var numeroComeStringa = Doc(Start(Show("s", Field(Block("val_number", "n"), "NUM", "7"))));
+        var compilatoStringa = ValueProgramJson.Compile(numeroComeStringa, Variables);
+        Assert.True(ValueProgramJson.Evaluate(compilatoStringa, Data(new ValueTestCase([], ["7"])), 100).Passed);
+
+        var conMinoreEUguale = Doc(Start(
+            If("i1", Compare("c1", Number("a", 1), "Less", Number("b", 2)),
+                If("i2", Compare("c2", Number("c", 3), "Equal", Number("d", 3)),
+                    Show("s", Number("n", 9))))));
+        Assert.True(ValueProgramJson.Evaluate(ValueProgramJson.Compile(conMinoreEUguale, Variables), Data(new ValueTestCase([], ["9"])), 100).Passed);
+
+        var cicloInfinito = ValueProgramJson.Compile(Doc(Start(Repeat("r", 100, Show("s", Number("n", 1))))), Variables);
+        var esaurito = ValueProgramJson.Evaluate(cicloInfinito, Data(new ValueTestCase([], ["1"])), maxSteps: 5);
+        Assert.False(esaurito.Passed);
+        Assert.False(esaurito.ProgramValid);
+    }
+
     // ---------------------------------------------------------------- composizione del documento
 
     /// <summary>

@@ -31,6 +31,7 @@ public sealed class DatabaseBootstrapTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
     public void FromOptions_ConDirectoryRelativa_RisolveControLaBaseDelServizio()
     {
         var options = new CodiOptions
@@ -46,6 +47,7 @@ public sealed class DatabaseBootstrapTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
     public void FromOptions_ConNomeFileAssente_RifiutaLaConfigurazione()
     {
         var options = new CodiOptions

@@ -246,6 +246,36 @@ describe('Motore dei valori: l’attesa di un valore', () => {
     expect(state.status).toBe('Finished');
     expect(state.output).toEqual(['5']);
   });
+
+  it('AttesaDentroUnRamoAltrimenti_RiprendeDallaStessaIstruzione', () => {
+    const program: ValueInstruction[] = [
+      {
+        kind: 'if',
+        blockId: 'if',
+        condition: { left: literal(1), operator: 'Greater', right: literal(5) },
+        then: [{ kind: 'show', blockId: 'then', value: literal(1) }],
+        otherwise: [
+          { kind: 'ask', blockId: 'ask', variable: null, question: 'Valore?' },
+          { kind: 'set', blockId: 'memo', variable: 'Numero', value: { kind: 'answer' } },
+          { kind: 'show', blockId: 'else', value: NUMERO },
+        ],
+      },
+    ];
+
+    const waiting = run(program);
+    expect(waiting.status).toBe('WaitingForValue');
+
+    const resumed = ValueProgramRunner.resume(
+      program,
+      VARIABLES,
+      {},
+      { ...waiting, pendingValues: [9] },
+      50,
+    ).runToRest();
+
+    expect(resumed.status).toBe('Finished');
+    expect(resumed.output).toEqual(['9']);
+  });
 });
 
 describe('Motore dei valori: i rifiuti', () => {

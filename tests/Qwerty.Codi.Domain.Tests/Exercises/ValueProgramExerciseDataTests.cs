@@ -191,6 +191,37 @@ public sealed class ValueProgramExerciseDataTests
         Assert.Contains(ValueProgramEngine.ExerciseType, ExerciseEngineRegistry.KnownExerciseTypes);
     }
 
+    [Fact]
+    public void LimitiDeiDati_OltreISogliAmmessi_RifiutanoAllaCostruzione()
+    {
+        var feedback = ExerciseFeedback.Create("ok", "no");
+
+        var troppeVariabili = Enumerable.Range(0, ValueProgramEngine.MaxVariables + 1)
+            .Select(index => new ValueVariable($"V{index}", 0))
+            .ToArray();
+        Assert.Throws<ArgumentException>(() => ValueProgramData.Create(troppeVariabili, [new ValueTestCase([], ["1"])], feedback));
+
+        Assert.Throws<ArgumentException>(() => ValueProgramData.Create(
+            [new ValueVariable("Punti", ValueProgramEngine.MaxInteger + 1)],
+            [new ValueTestCase([], ["1"])],
+            feedback));
+
+        var troppiParametri = Enumerable.Repeat(1, ValueProgramEngine.MaxParameters + 1).ToArray();
+        Assert.Throws<ArgumentException>(() => ValueProgramData.Create(
+            [new ValueVariable("Punti", 0)],
+            [new ValueTestCase(troppiParametri, ["1"])],
+            feedback));
+
+        var uscitaTroppoLunga = new string('a', ValueProgramEngine.MaxTextLength + 1);
+        Assert.Throws<ArgumentException>(() => ValueProgramData.Create(
+            [new ValueVariable("Punti", 0)],
+            [new ValueTestCase([], [uscitaTroppoLunga])],
+            feedback));
+
+        var quizData = QuizData.Create("0110", "Quanto vale?", QuizAnswerMatch.Integer, feedback);
+        Assert.Throws<ArgumentException>(() => Descriptor.ValidateData(quizData));
+    }
+
     private static void field_validation_passes_for_each_choice(BlockFieldRule campo)
     {
         foreach (var relazione in ValueBlockCatalog.ComparisonValues)

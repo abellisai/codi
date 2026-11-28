@@ -168,6 +168,41 @@ public sealed class QuizExerciseJsonTests
         Assert.Equal(correct, quiz.Accepts(given, expected));
     }
 
+    [Fact]
+    public void QuizAnswerJson_ConFormatiInvalidiOLunghi_RifiutaELeggeVuotoSuJsonRotto()
+    {
+        var quiz = Quiz(QuizAnswerMatch.Text);
+
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => QuizAnswerJson.Validate(" ", quiz, null, "Test", "la risposta")).Code);
+        Assert.Equal(CodiErrorCodes.PayloadTooLarge,
+            Assert.Throws<CodiRequestException>(() => QuizAnswerJson.Validate(new string('a', ExerciseWorkspaceJson.MaxLength + 1), quiz, null, "Test", "la risposta")).Code);
+        Assert.Equal(CodiErrorCodes.InvalidPayload,
+            Assert.Throws<CodiRequestException>(() => QuizAnswerJson.Validate("{non-json", quiz, null, "Test", "la risposta")).Code);
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => QuizAnswerJson.Validate("[1,2]", quiz, null, "Test", "la risposta")).Code);
+
+        var rispostaTroppoLunga = "{\"answer\":\"" + new string('x', QuizData.MaxAnswerLength + 1) + "\"}";
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => QuizAnswerJson.Validate(rispostaTroppoLunga, quiz, null, "Test", "la risposta")).Code);
+
+        Assert.Equal(string.Empty, QuizAnswerJson.Read("{non-json"));
+    }
+
+    [Fact]
+    public void ExerciseDefinitionJson_ConFormatiInvalidiOSchemaSbagliato_Rifiuta()
+    {
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => ExerciseDefinitionJson.Parse(" ", "Test")).Code);
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => ExerciseDefinitionJson.Parse(new string('a', ExerciseDefinitionJson.MaxDefinitionLength + 1), "Test")).Code);
+        Assert.Equal(CodiErrorCodes.InvalidPayload,
+            Assert.Throws<CodiRequestException>(() => ExerciseDefinitionJson.Parse("{non-json", "Test")).Code);
+        Assert.Equal(CodiErrorCodes.ValidationFailed,
+            Assert.Throws<CodiRequestException>(() => ExerciseDefinitionJson.Parse(
+                QuizDefinition().Replace("\"schemaVersion\": 1", "\"schemaVersion\": 99", StringComparison.Ordinal), "Test")).Code);
+    }
+
     private static QuizData Quiz(QuizAnswerMatch match) =>
         QuizData.Create("0110", "Quanto vale?", match, Feedback());
 

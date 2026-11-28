@@ -138,6 +138,75 @@ public sealed class ValueProgramUseCaseTests : IAsyncLifetime
         Assert.Contains("quando si avvia", outcome.Problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task SaveAttemptCheckpoint_ValueProgram_AccettaStatoCoerenteERifiutaStatiIncoerenti()
+    {
+        var saved = await scenario.Host.CommandAsAsync<AttemptSaveDto>(
+            SaveAttemptWorkspaceCommand.RequestName,
+            new SaveAttemptWorkspaceCommand(
+                attempt.AttemptId, Guid.NewGuid(), snapshot.ConnectionEpoch, attempt.RowVersion, 2,
+                SommaUno(), ExerciseContentHash.ComputeWorkspace(SommaUno())),
+            Context);
+
+        var validState = JsonDocument.Parse(
+            """{"status":"WaitingForValue","frames":[{"blockId":"ask","index":0}],"variables":{"Punti":4},"pendingValues":[6]}""").RootElement.Clone();
+
+        var checkpointSaved = await scenario.Host.CommandAsAsync<AttemptSaveDto>(
+            SaveAttemptCheckpointCommand.RequestName,
+            new SaveAttemptCheckpointCommand(
+                attempt.AttemptId, Guid.NewGuid(), snapshot.ConnectionEpoch, saved.RowVersion,
+                new AttemptCheckpoint(
+                    ValueProgramEngine.CheckpointSchemaVersion,
+                    ValueProgramEngine.Version,
+                    attempt.AttemptId,
+                    attempt.ExerciseVersionId,
+                    snapshot.DesiredState.ExecutionGeneration!.Value,
+                    Guid.NewGuid(),
+                    saved.WorkspaceHash,
+                    saved.ProjectRevision,
+                    "Paused",
+                    validState)),
+            Context);
+
+        Assert.True(checkpointSaved.CheckpointSaved);
+
+        var malformedStates = new[]
+        {
+            """{"status":"Bogus","frames":[{"blockId":"ask","index":0}],"variables":{},"pendingValues":[]}""",
+            """{"status":"Ready","frames":[],"variables":{},"pendingValues":[]}""",
+            """{"status":"Ready","frames":[{"blockId":"ask","index":-1}],"variables":{},"pendingValues":[]}""",
+            """{"status":"Ready","frames":[{"blockId":"ask","index":0}],"variables":"nope","pendingValues":[]}""",
+            """{"status":"Ready","frames":[{"blockId":"ask","index":0}],"variables":{"Punti":"non-int"},"pendingValues":[]}""",
+            """{"status":"Ready","frames":[{"blockId":"ask","index":0}],"variables":{},"pendingValues":"nope"}""",
+            """{"status":"Ready","frames":[{"blockId":"ask","index":0}],"variables":{},"pendingValues":["non-int"]}""",
+        };
+
+        foreach (var raw in malformedStates)
+        {
+            var badState = JsonDocument.Parse(raw).RootElement.Clone();
+            var failure = await Assert.ThrowsAsync<CodiRequestException>(() =>
+                scenario.Host.CommandAsAsync<AttemptSaveDto>(
+                    SaveAttemptCheckpointCommand.RequestName,
+                    new SaveAttemptCheckpointCommand(
+                        attempt.AttemptId, Guid.NewGuid(), snapshot.ConnectionEpoch, checkpointSaved.RowVersion,
+                        new AttemptCheckpoint(
+                            ValueProgramEngine.CheckpointSchemaVersion,
+                            ValueProgramEngine.Version,
+                            attempt.AttemptId,
+                            attempt.ExerciseVersionId,
+                            snapshot.DesiredState.ExecutionGeneration!.Value,
+                            Guid.NewGuid(),
+                            checkpointSaved.WorkspaceHash,
+                            checkpointSaved.ProjectRevision,
+                            "Paused",
+                            badState)),
+                    Context));
+
+            Assert.Equal(CodiErrorCodes.InvalidPayload, failure.Code);
+        }
+    }
+
     private async Task SaveProgramAsync(string program, long revision)
     {
         var request = new SaveAttemptWorkspaceCommand(

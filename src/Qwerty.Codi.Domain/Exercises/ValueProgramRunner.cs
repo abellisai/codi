@@ -160,7 +160,6 @@ public sealed class ValueProgramRunner
         }
 
         runner._answer = state.Answer;
-        runner._answer = state.Answer;
         runner._output.AddRange(state.Output);
         runner._consumed = state.ConsumedSteps;
         runner._executions = state.Executions;
@@ -301,18 +300,33 @@ public sealed class ValueProgramRunner
         for (var depth = 0; depth < path.Count; depth += 1)
         {
             var step = path[depth];
-            if (step.Index < 0 || step.Index >= instructions.Count)
+            var hasChild = depth < path.Count - 1;
+            if (hasChild)
             {
-                throw new ArgumentException(
-                    "Il checkpoint indica un'istruzione che non esiste in questo progetto.", nameof(path));
+                if (step.Index < 1 || step.Index > instructions.Count)
+                {
+                    throw new ArgumentException(
+                        "Il checkpoint indica un'istruzione che non esiste in questo progetto.", nameof(path));
+                }
+
+                var instruction = instructions[step.Index - 1];
+                _frames.Add(MutableFrame.ForSequence(
+                    instructions, step.SourceBlockId, KindOf(step.SourceBlockId), returnIndex, step.Index));
+
+                returnIndex = step.Index;
+                instructions = Next(instruction, path[depth + 1].SourceBlockId);
             }
+            else
+            {
+                if (step.Index < 0 || step.Index >= instructions.Count)
+                {
+                    throw new ArgumentException(
+                        "Il checkpoint indica un'istruzione che non esiste in questo progetto.", nameof(path));
+                }
 
-            var instruction = instructions[step.Index];
-            _frames.Add(MutableFrame.ForSequence(
-                instructions, step.SourceBlockId, KindOf(step.SourceBlockId), returnIndex, step.Index));
-
-            returnIndex = step.Index + 1;
-            instructions = Next(instruction, step.SourceBlockId);
+                _frames.Add(MutableFrame.ForSequence(
+                    instructions, step.SourceBlockId, KindOf(step.SourceBlockId), returnIndex, step.Index));
+            }
         }
 
         if (_frames.Count == 0)

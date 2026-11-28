@@ -54,9 +54,9 @@ contenuti/immagini sono eliminati dal prodotto per decisione dell’utente; non 
 La [mappa di ripresa](docs/RIPRESA-SVILUPPO.md) distingue comportamento presente,
 contratti futuri e verifiche mancanti.
 
-Lo schema corrente è alla versione **12**, con gli script da
+Lo schema corrente è alla versione **14**, con gli script da
 [`0001_schema.sql`](src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0001_schema.sql) a
-[`0012_exercise_type_value_program.sql`](src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0012_exercise_type_value_program.sql).
+[`0014_participant_leave.sql`](src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0014_participant_leave.sql).
 All'avvio il backend applica le migrazioni mancanti quando quelle già registrate corrispondono agli script distribuiti.
 Versioni sconosciute, sequenze incomplete o checksum divergenti impediscono l'avvio.
 Per le prove usa un database isolato. Conserva i dati esistenti prima di pianificare un aggiornamento.

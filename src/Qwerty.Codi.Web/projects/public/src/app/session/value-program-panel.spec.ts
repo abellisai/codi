@@ -112,7 +112,7 @@ describe('Pannello del programma a valori', () => {
         {
           provide: ApiService,
           useValue: {
-            executeQuery: (name: string) => {
+            executeQuery: () => {
               order.push('domanda');
               return Promise.resolve(outcome);
             },
@@ -136,9 +136,9 @@ describe('Pannello del programma a valori', () => {
   type Fixture = ComponentFixture<ValueProgramPanel>;
 
   function button(page: Fixture, etichetta: string): HTMLButtonElement {
-    const found = Array.from(
-      (page.nativeElement as HTMLElement).querySelectorAll('button'),
-    ).find((b) => (b.textContent ?? '').trim().includes(etichetta));
+    const found = Array.from((page.nativeElement as HTMLElement).querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').trim().includes(etichetta),
+    );
     if (!found) throw new Error(`Manca il pulsante «${etichetta}».`);
     return found;
   }
@@ -155,7 +155,7 @@ describe('Pannello del programma a valori', () => {
     expect(anteprime[0]).toContain('7');
   });
 
-  it("«Fai correggere» assicura il salvataggio prima di chiedere la correzione al server", async () => {
+  it('«Fai correggere» assicura il salvataggio prima di chiedere la correzione al server', async () => {
     const page = await mount(true);
     button(page, 'Prova il programma').click();
     await vi.waitFor(() => expect(order).toContain('salvataggio'));

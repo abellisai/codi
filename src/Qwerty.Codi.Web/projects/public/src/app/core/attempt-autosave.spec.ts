@@ -265,7 +265,7 @@ describe('AttemptAutosave', () => {
     expect(transport.calls[1].body['workspaceJson']).toBe('{"a":2}');
     expect(transport.calls[1].body['baseRowVersion']).toBe('2');
   });
-  it('non manda salvataggi con epoch 0: attende lo snapshot dell\'hub e poi riparte', async () => {
+  it("non manda salvataggi con epoch 0: attende lo snapshot dell'hub e poi riparte", async () => {
     // Il trasporto HTTP consegna lo snapshot prima dell'handshake SignalR: epoch 0.
     await save.attach({ ...snapshot, connectionEpoch: '0' }, { ...attempt });
     save.change('{"a":1}');
@@ -314,5 +314,20 @@ describe('AttemptAutosave', () => {
     await save.flush();
     expect(transport.calls).toHaveLength(2);
     expect(transport.calls[1].body['connectionEpoch']).toBe('1');
+  });
+  it('aggiorna versione e revisione in attach dopo salvataggio esterno per evitare 412 in finalizzazione', async () => {
+    const savedHash = await workspaceDigest('{"answer":"6"}');
+    await save.attach(snapshot, {
+      ...attempt,
+      rowVersion: '2',
+      projectRevision: '2',
+      workspaceJson: '{"answer":"6"}',
+      workspaceHash: savedHash,
+    });
+    await save.finalize('t');
+    const finalCall = transport.calls.at(-1)!;
+    expect(finalCall.kind).toBe('finalization');
+    expect(finalCall.body['baseRowVersion']).toBe('2');
+    expect(finalCall.body['clientProjectRevision']).toBe('2');
   });
 });

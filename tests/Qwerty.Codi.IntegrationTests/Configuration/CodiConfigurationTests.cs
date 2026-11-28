@@ -17,6 +17,7 @@ namespace Qwerty.Codi.IntegrationTests.Configuration;
 public sealed class CodiConfigurationTests
 {
     [Fact]
+    [Trait("Category", "Unit")]
     public void AddCodiConfiguration_ConValoriMancanti_FallisceAllaRisoluzione()
     {
         var services = new ServiceCollection();
@@ -31,6 +32,7 @@ public sealed class CodiConfigurationTests
     }
 
     [Fact]
+    [Trait("Category", "Unit")]
     public void AddCodiConfiguration_ConValoriValidi_RisolveIlPercorsoControLaBase()
     {
         var environment = CreateEnvironment();

@@ -18,7 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { disabled, form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideArchive, lucideGripVertical } from '@ng-icons/lucide';
+import { lucideArchive, lucideGripVertical, lucideListChecks } from '@ng-icons/lucide';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
@@ -81,7 +81,7 @@ interface SequenceRow {
     NgIcon,
     HlmTooltipImports,
   ],
-  providers: [provideIcons({ lucideArchive, lucideGripVertical })],
+  providers: [provideIcons({ lucideArchive, lucideGripVertical, lucideListChecks })],
   selector: 'app-lesson-detail',
   styleUrl: './lesson-detail.css',
   templateUrl: './lesson-detail.html',

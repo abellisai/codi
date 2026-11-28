@@ -489,23 +489,41 @@ export class ValueProgramRunner {
     let instructions: readonly ValueInstruction[] = this.program;
     let returnIndex = 0;
 
-    for (const step of path) {
-      if (step.index < 0 || step.index >= instructions.length) {
-        throw new Error('Il checkpoint indica un’istruzione che non esiste in questo progetto.');
+    for (let depth = 0; depth < path.length; depth += 1) {
+      const step = path[depth];
+      const hasChild = depth < path.length - 1;
+
+      if (hasChild) {
+        if (step.index < 1 || step.index > instructions.length) {
+          throw new Error('Il checkpoint indica un’istruzione che non esiste in questo progetto.');
+        }
+
+        const instruction = instructions[step.index - 1];
+        this.frames.push({
+          instructions,
+          blockId: step.blockId,
+          kind: kindOf(step.blockId),
+          returnIndex,
+          index: step.index,
+          remaining: 0,
+        });
+
+        returnIndex = step.index;
+        instructions = nextSequence(instruction, path[depth + 1].blockId);
+      } else {
+        if (step.index < 0 || step.index >= instructions.length) {
+          throw new Error('Il checkpoint indica un’istruzione che non esiste in questo progetto.');
+        }
+
+        this.frames.push({
+          instructions,
+          blockId: step.blockId,
+          kind: kindOf(step.blockId),
+          returnIndex,
+          index: step.index,
+          remaining: 0,
+        });
       }
-
-      const instruction = instructions[step.index];
-      this.frames.push({
-        instructions,
-        blockId: step.blockId,
-        kind: kindOf(step.blockId),
-        returnIndex,
-        index: step.index,
-        remaining: 0,
-      });
-
-      returnIndex = step.index + 1;
-      instructions = nextSequence(instruction, step.blockId);
     }
   }
 

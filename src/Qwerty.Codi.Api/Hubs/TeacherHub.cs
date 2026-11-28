@@ -93,18 +93,20 @@ internal sealed class TeacherHub(
             .ResolveRequestContextAsync(httpContext, Context.ConnectionAborted)
             .ConfigureAwait(false);
 
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            arguments.SessionId,
+            arguments.ParticipantId,
+            arguments.Text,
+            arguments.ClientMessageKey,
+        }, CodiJson.Payload));
+
         await executor
             .ExecuteAsync(
                 CodiRequestKind.Command,
                 PostTeacherMessageCommand.RequestName,
                 CodiRequestChannel.Hub,
-                JsonDocument.Parse(JsonSerializer.Serialize(new
-                {
-                    arguments.SessionId,
-                    arguments.ParticipantId,
-                    arguments.Text,
-                    arguments.ClientMessageKey,
-                }, CodiJson.Payload)).RootElement,
+                payload.RootElement,
                 context,
                 Context.ConnectionAborted)
             .ConfigureAwait(false);

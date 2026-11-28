@@ -80,7 +80,7 @@ altrimenti rollback cancellerebbe il conteggio. Il bootstrap controlla l'assenza
 e inserisce il primo account nella stessa transazione non differita.
 
 Migrazioni, bootstrap del file/WAL e readiness mantengono gli accessi tecnici dedicati tramite
-la factory: non sono CRUD applicativi. Lo schema è la somma degli script numerati da `0001` a `0010`;
+la factory: non sono CRUD applicativi. Lo schema è la somma degli script numerati da `0001` a `0014`;
 una versione applicata non si modifica, quindi ogni cambiamento aggiunge uno script nuovo (§8.3).
 
 ## Schema corrente e compatibilità
@@ -93,14 +93,14 @@ presenti repository di contenuti,
 media, associazioni corso-classe o iscrizioni. Gli script applicati sono
 [0001_schema.sql](../src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0001_schema.sql) e le
 migrazioni successive fino a
-[0010_session_join_code.sql](../src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0010_session_join_code.sql).
+[0014_participant_leave.sql](../src/Qwerty.Codi.Infrastructure/Migrations/Scripts/0014_participant_leave.sql).
 All'avvio il database dichiara la propria versione: il 2 ottobre 2026 un database allo
 schema 5 è passato allo **schema 6** senza ricreazione; la `0007` ha aggiunto tre tabelle, la `0008`
 le assegnazioni e i tentativi e la `0009` il permesso conclusivo, senza toccare le precedenti. La
 `0010` aggiunge a `lesson_session` la colonna `join_code` con il suo vincolo di formato e l'indice
-unico del codice di ingresso: è una colonna nuova su una tabella esistente, quindi le righe già
-presenti restano con `join_code` nullo e si raggiungono con la catena scuola → classe → sessione. Lo
-schema corrente è la versione **10**.
+unico del codice di ingresso; `0011` e `0012` aggiungono e vincolano `exercise_type` (`GridPath`,
+`Quiz`, `ValueProgram`); `0013` aggiunge `reference_hash` su `exercise_version`; `0014` aggiunge
+`left_at_utc_ms` su `session_participant` per l'uscita volontaria. Lo schema corrente è la versione **14**.
 
 Due repository non derivano da `BaseRepository`, perché la loro tabella non ha `row_version` o una
 chiave semplice: `CommandDeliveryRepository` (chiave composta comando + partecipante) e

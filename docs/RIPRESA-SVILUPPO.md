@@ -69,14 +69,15 @@ La soluzione mantiene Domain, Application, Infrastructure e Api.
 Il registro dichiara 51 comandi e 32 query.
 L'ingresso in aula usa il **codice di lezione** (funzionale 0.7, tecnica 0.37): `StartSession` genera
 un codice di otto cifre e la regia lo mostra al docente; `GET /api/v1/public/in-play` dice alla home
-dell'alunno se una lezione è in corso e `JoinSession` accetta il codice oppure la catena; lo schema è
-alla versione 10 con `join_code` su `lesson_session`.
+dell'alunno se una lezione è in corso e `JoinSession` accetta il codice oppure la catena; lo schema corrente è alla versione **14** (con
+`join_code` introdotto dalla `0010`, `exercise_type` da `0011`–`0012`, `reference_hash` da `0013` e
+`left_at_utc_ms` da `0014`).
 Il bootstrap amministrativo è solo locale.
 L'[inventario HTTP](API-ENDPOINTS.md) distingue le aree admin/public e le policy obbligatorie.
 
 I contratti sono in tre collocazioni dichiarate (tecnica 0.41, DTO raccolti dalla 0.42): i **DTO del
 dispatcher** in `Application/Dto`, un file per tipo nel namespace `Qwerty.Codi.Application.Dto`
-(53 tipi, nessun duplicato e nessun oggetto anonimo); i **messaggi realtime** con lo stesso tipo in
+(61 tipi, nessun duplicato e nessun oggetto anonimo); i **messaggi realtime** con lo stesso tipo in
 `Dto` e costanti, eventi e argomenti con la loro famiglia (`Sessions/ParticipantRealtimeContract.cs`,
 `Sessions/TeacherRealtimeEvents.cs`); i **corpi degli endpoint dedicati** in `Api/Contracts` come record
 `*Response`. Un payload che il client legge è sempre un tipo con un nome.

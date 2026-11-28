@@ -67,6 +67,44 @@ public sealed class CodiRequestExceptionHandlerTests
         Assert.False(handled);
     }
 
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(CodiErrorCodes.RowVersionMismatch, StatusCodes.Status412PreconditionFailed)]
+    [InlineData(CodiErrorCodes.InvalidPayload, StatusCodes.Status400BadRequest)]
+    [InlineData(CodiErrorCodes.InvalidName, StatusCodes.Status400BadRequest)]
+    [InlineData(CodiErrorCodes.ValidationFailed, StatusCodes.Status400BadRequest)]
+    [InlineData(CodiErrorCodes.EntityVersionRequired, StatusCodes.Status428PreconditionRequired)]
+    [InlineData(CodiErrorCodes.ResourceNotFound, StatusCodes.Status404NotFound)]
+    [InlineData(CodiErrorCodes.SchoolAlreadyExists, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.ClassroomAlreadyExists, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.SessionAlreadyOpen, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.SessionRevisionConflict, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.SessionStateConflict, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.AdmissionsClosed, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.IdempotencyKeyConflict, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.AntiforgeryRejected, StatusCodes.Status400BadRequest)]
+    [InlineData(CodiErrorCodes.PayloadTooLarge, StatusCodes.Status413PayloadTooLarge)]
+    [InlineData(CodiErrorCodes.StorageUnavailable, StatusCodes.Status503ServiceUnavailable)]
+    [InlineData(CodiErrorCodes.AuthenticationRequired, StatusCodes.Status401Unauthorized)]
+    [InlineData(CodiErrorCodes.CredentialsRejected, StatusCodes.Status401Unauthorized)]
+    [InlineData(CodiErrorCodes.PermissionDenied, StatusCodes.Status403Forbidden)]
+    [InlineData(CodiErrorCodes.CommandNotFound, StatusCodes.Status404NotFound)]
+    [InlineData(CodiErrorCodes.QueryNotFound, StatusCodes.Status404NotFound)]
+    [InlineData(CodiErrorCodes.BootstrapNotAllowed, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.AdminAccountAlreadyExists, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.AccountLocked, StatusCodes.Status429TooManyRequests)]
+    [InlineData(CodiErrorCodes.InvalidJoinCode, StatusCodes.Status404NotFound)]
+    [InlineData(CodiErrorCodes.TooManyJoinAttempts, StatusCodes.Status429TooManyRequests)]
+    [InlineData(CodiErrorCodes.MessageThreadFull, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.LatestExerciseVersion, StatusCodes.Status409Conflict)]
+    [InlineData(CodiErrorCodes.ExerciseVersionInUse, StatusCodes.Status409Conflict)]
+    [InlineData("CodiceNonClassificato", StatusCodes.Status500InternalServerError)]
+    public void CodiErrorStatus_MappaTuttiICodiciApplicativiConTitoloNonVuoto(string code, int expectedStatus)
+    {
+        Assert.Equal(expectedStatus, CodiErrorStatus.Resolve(code));
+        Assert.False(string.IsNullOrWhiteSpace(CodiErrorStatus.Title(code)));
+    }
+
     private static CodiRequestExceptionHandler CreateHandler(IServiceProvider provider) =>
         new(provider.GetRequiredService<ILogger<CodiRequestExceptionHandler>>());
 

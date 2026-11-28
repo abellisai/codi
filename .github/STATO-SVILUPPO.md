@@ -1,9 +1,28 @@
 # Stato di sviluppo Codì
 
-# Stato di sviluppo Codì
-
-Aggiornato: 17 novembre 2026. Baseline documentale: specifica tecnica 0.62 e funzionale 0.20.
+Aggiornato: 28 novembre 2026. Baseline documentale: specifica tecnica 0.62 e funzionale 0.20.
 Questo registro accompagna §21.1; va confrontato con i file a ogni ripresa. Non sostituisce le specifiche.
+
+## Correzioni di stabilità, copertura 4/4 e collaudo browser E2E: 28 novembre 2026
+
+**VALIDATO LOCALMENTE E NEL BROWSER SU DATABASE ISOLATO.**
+
+Correzioni applicate:
+- `TeacherHub.PostMessage`: `JsonDocument.Parse` smaltito con `using`.
+- `ValueProgramRunner.ReEnter` (C#) e `reEnter` (TypeScript): corretta la ricostruzione dello stack da checkpoint dentro rami `IfElse` (`Then`/`Otherwise`) e cicli `RepeatTimes`, con test di regressione su entrambi i motori.
+- Blockly offline: aggiunto `sounds: false` a tutti e quattro i `Blockly.inject(...)` (eliminati i tentativi di fetch verso `static.blockly.com` e le 92 rejection non gestite in Vitest offline).
+- `LessonDetail`: registrata l'icona `lucideListChecks` mancante.
+- `AttemptAutosave.attach` e `ParticipantSession.loadWork`: aggiornata la cache del tentativo quando `rowVersion`/`projectRevision` avanzano da salvataggi esterni (es. `QuizPanel`), evitando il 412 in finalizzazione al cambio esercizio, e azzerato `error` al caricamento riuscito.
+- Lint/Prettier nei test pubblici (`value-program-panel.spec.ts`, `attempt-autosave.spec.ts`), `Trait("Category", "Unit")` su `CodiConfigurationTests` e `DatabaseBootstrapTests`, e allineamento documentale allo schema 14 (`README.md`, `docs/PERSISTENZA.md`, `docs/RIPRESA-SVILUPPO.md`, `docs/TEST-COVERAGE-MATRIX.md`).
+
+Controlli eseguiti dall'agente il 28 novembre 2026:
+- `dotnet restore .\Qwerty.Codi.slnx --locked-mode --source https://api.nuget.org/v3/index.json`: uscita 0.
+- `dotnet build .\Qwerty.Codi.slnx --configuration Release --no-restore`: uscita 0, 0 errori e 0 avvisi.
+- `dotnet test .\Qwerty.Codi.slnx --configuration Release --no-build` con raccolta Cobertura: **1.458 superati** (408 dominio, 1.042 integrazione, 8 protocollo), 0 falliti.
+- `scripts/test-coverage-gate.ps1`: 6/6 regressioni superate.
+- `scripts/assert-dotnet-coverage.ps1`: **4/4 assembly sopra baseline** — `Api` 90,50% (≥86,17%), `Application` 97,39% (≥97,33%), `Domain` 96,82% (≥96,47%), `Infrastructure` 98,07% (≥97,69%).
+- Frontend (Node 24.15.0): ESLint uscita 0, Prettier uscita 0, `web.admin` 421/421 in 39 file, `web.frontend` 163/163 in 18 file (0 errori non gestiti), `npm run build` uscita 0 (admin 470,72 kB, public 263,18 kB, 0 avvisi).
+- Collaudo browser E2E su DB isolato (`TestResults\e2e-browser-20261128-1700`, API 5200, admin 4200, public 4300): login docente, creazione scuola (`Scuola Primaria Collodi`), classe (`Quarta A`, `2026/2027`), corso (`Coding e Logica`), lezione (`Lezione 1 - Primi passi`), creazione e pubblicazione dei tre tipi di esercizio (`Quiz`, `GridPath`, `ValueProgram`), sequenza lezione, avvio sessione (codice `36932287`), ingresso alunno `Luca`, svolgimento Quiz con esito positivo, passaggio a `GridPath` (Blockly pulito, 0 errori console e 0 richieste a `static.blockly.com`), Pausa, Riprendi e Conclusione.
 
 ## Versione .NET installata per l'avvio locale: 17 novembre 2026
 
@@ -58,8 +77,6 @@ sul blocco padre. Lavorato solo sulla bozza QA dell'esercizio 8c8782fe; nessun e
 modificato, nessuna tabella QA cancellata.
 
 Resta da eseguire: lo stesso copione sui dodici PC del laboratorio.
-
-## Ciclo dei checkpoint ed effetti pubblici: 14 novembre 2026
 
 ## Ciclo dei checkpoint ed effetti pubblici: 14 novembre 2026
 

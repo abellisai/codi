@@ -112,6 +112,7 @@ export class ParticipantWorkspace implements OnDestroy {
       registerKnownEngineBlocks();
       this.workspace = Blockly.inject(this.host().nativeElement, {
         readOnly: this.mode,
+        sounds: false,
         ...(!this.mode && engine !== null
           ? { toolbox: engine.buildToolbox(this.allowedBlocks()), trashcan: true }
           : {}),

@@ -91,6 +91,7 @@ export class GridPathProgramEditor implements OnDestroy {
       const workspace = Blockly.inject(this.host().nativeElement, {
         toolbox: buildGridPathToolbox(this.allowedBlocks()),
         trashcan: true,
+        sounds: false,
         zoom: { controls: true, wheel: true, startScale: 1 },
         move: { scrollbars: true, drag: true, wheel: true },
       });

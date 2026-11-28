@@ -119,6 +119,7 @@ export class ValueProgramProgramEditor implements OnDestroy {
         readOnly: this.readOnly(),
         toolbox: this.readOnly() ? undefined : buildValueProgramToolbox(this.allowedBlocks()),
         trashcan: !this.readOnly(),
+        sounds: false,
         zoom: { controls: true, wheel: true, startScale: 1 },
         move: { scrollbars: true, drag: true, wheel: true },
       });
