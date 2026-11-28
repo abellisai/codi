@@ -3,6 +3,22 @@
 Aggiornato: 28 novembre 2026. Baseline documentale: specifica tecnica 0.62 e funzionale 0.20.
 Questo registro accompagna §21.1; va confrontato con i file a ogni ripresa. Non sostituisce le specifiche.
 
+## Revisione interfaccia alunni (9 anni): 28 novembre 2026
+
+**VALIDATO LOCALMENTE E VERIFICATO NEL BROWSER SU DATABASE ISOLATO.**
+
+Miglioramenti alla semplicità e chiarezza per bambini di 9 anni in `projects/public`:
+- Header del marchio più compatto (`app.ts`) e gerarchia visiva netta tra pulsanti cliccabili (`.go-action` verde per l’azione principale, `.primary` viola, `.secondary`, `.quiet-button` / `.link-button` discreti) e pillole di stato piatte non cliccabili (`status-badge.css`).
+- Schermata `/join` resa più compatta sopra la piega con passi 1–2 incorniciati, barra visiva a 8 indicatori per il codice (`.code-dot`, verdi a 8/8) e azioni secondarie (`Non ho il codice`, `Torna all’inizio`) discrete.
+- Schermata `/lezione` con barra superiore compatta (`Ciao, <Nome>` + pillole di stato), riquadro `Adesso` differenziato per stato (attivo, attesa centrata, pausa ambra `⏸`, conclusa celebrativa `★`), salvataggio in linea nell’intestazione del progetto, workspace Blockly più alto, griglia più grande con legenda visiva (`Partenza / Traguardo / Ostacolo`), `Esci` discreto durante la lezione e promosso a pulsante primario alla conclusione (`Goodbye`), e azzeramento di `error` nel passaggio a `Waiting`/`Goodbye`.
+- Pannelli `QuizPanel` (stimolo grande centrato, input centrato, `Conferma` verde) e `ValueProgramPanel` (variabili in tabella moderna, uscita a riquadro, box caldo per la richiesta valore con supporto tasto `Invio`, distinzione visiva tra `Prova il programma` e `Fai correggere`).
+
+Controlli eseguiti il 28 novembre 2026:
+- `npm run lint`, `npm run format:check`, `git diff --check`: uscita 0.
+- `npm run test:frontend -- --watch=false`: 18/18 file, **165/165 test superati**, 0 errori non gestiti.
+- `npm run build:frontend`: uscita 0, **0 avvisi** (bundle iniziale 266,67 kB; `session.css` entro il budget di 4 kB).
+- Verifica live nel browser (API 5200 su `TestResults\e2e-browser-20261128-1700`, admin 4200, public 4300, codice `75049491`, alunna `Giulia`): verificate tutte le schermate (`Welcome`, `Join` con 8 indicatori, `Waiting`, `Quiz`, `GridPath`, `ValueProgram`, `Pausa`, `Goodbye`), confermata la scomparsa completa del precedente `HTTP 412` (tutti i `POST .../finalization` a `200`) e `0` errori JS in console.
+
 ## Correzioni di stabilità, copertura 4/4 e collaudo browser E2E: 28 novembre 2026
 
 **VALIDATO LOCALMENTE E NEL BROWSER SU DATABASE ISOLATO.**

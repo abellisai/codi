@@ -1,49 +1,57 @@
 .welcome {
-  max-width: 80rem;
+  max-width: 76rem;
   margin: auto;
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 2rem 4rem;
+  grid-template-columns: 1.1fr 0.95fr;
+  gap: 1.5rem 3rem;
   align-items: center;
 }
 .intro h1 {
-  font-size: clamp(2.8rem, 5vw, 4.7rem);
-  letter-spacing: -0.04em;
+  font-size: clamp(2.5rem, 4.6vw, 4.1rem);
+  letter-spacing: -0.03em;
+  margin-bottom: 0.75rem;
 }
 .intro h1 span {
   color: var(--purple);
 }
 .intro > p:not(.eyebrow):not(.hint) {
-  font-size: 1.25rem;
-  max-width: 34rem;
+  font-size: 1.2rem;
+  max-width: 32rem;
+  margin: 0.5rem 0 1.25rem;
 }
 .intro .button {
-  margin-top: 1rem;
-  min-height: 4rem;
-  font-size: 1.3rem;
+  min-height: 4.25rem;
+  padding: 0.95rem 2rem;
+  font-size: 1.35rem;
+  border-radius: 1.25rem;
+}
+.intro .hint {
+  margin-top: 0.85rem;
 }
 .friend {
   position: relative;
-  background: #eae5fc;
-  border-radius: 3rem;
-  padding: 2rem 1rem 1rem;
+  background: #ece7fd;
+  border: 2px solid #dcd3fa;
+  border-radius: 2.5rem;
+  padding: 1.5rem 1rem 0.9rem;
   text-align: center;
-  background-image: radial-gradient(circle at 20% 15%, #fff9da 0, transparent 55%);
+  background-image: radial-gradient(circle at 20% 15%, #fff9da 0, transparent 58%);
 }
 .hello {
   display: inline-block;
   background: white;
-  padding: 0.8rem 1.2rem;
+  padding: 0.65rem 1.15rem;
   border-radius: 1rem;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 700;
-  transform: rotate(-3deg);
+  box-shadow: 0 3px 0 #dcd3fa;
+  transform: rotate(-2deg);
 }
 .friend-note {
   display: block;
   font-weight: 700;
   color: #5130b2;
-  padding: 0.5rem;
+  padding: 0.35rem;
 }
 .welcome-steps {
   grid-column: 1 / -1;
@@ -52,27 +60,28 @@
   gap: 1rem;
   list-style: none;
   padding: 0;
-  margin: 1rem 0;
+  margin: 0.25rem 0 0;
 }
 .welcome-steps li {
   display: flex;
-  gap: 1rem;
+  gap: 0.9rem;
   align-items: center;
   background: white;
   border: 2px solid var(--line);
-  border-radius: 1.5rem;
-  padding: 1.5rem;
+  border-radius: 1.35rem;
+  padding: 1.15rem 1.25rem;
+  box-shadow: 0 4px 0 #e6ecf8;
 }
 .step-number {
   display: grid;
   place-items: center;
   flex: none;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 1rem;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 0.95rem;
   background: #efebfc;
   color: #5130b2;
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   font-weight: 800;
 }
 .welcome-steps li:nth-child(2) .step-number {
@@ -84,19 +93,20 @@
   color: #745010;
 }
 .welcome-steps strong {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 .welcome-steps p {
-  margin: 0.35rem 0 0;
-  font-size: 1rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.98rem;
+  color: var(--muted);
 }
 @media (max-width: 800px) {
   .welcome {
     grid-template-columns: 1fr;
-    gap: 1.5rem;
+    gap: 1.25rem;
   }
   .friend {
-    max-width: 32rem;
+    max-width: 30rem;
     width: 100%;
     margin: auto;
   }

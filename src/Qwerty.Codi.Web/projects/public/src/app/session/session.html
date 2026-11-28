@@ -1,21 +1,28 @@
 <main class="session">
-  @if (whereAmI().length > 0) {
-    <ol class="breadcrumb" aria-label="Dove sei">
-      @for (level of whereAmI(); track level) {
-        <li>{{ level }}</li>
+  <header class="session-topbar">
+    <div class="session-identity">
+      @if (whereAmI().length > 0) {
+        <ol class="breadcrumb" aria-label="Dove sei">
+          @for (level of whereAmI(); track level) {
+            <li>{{ level }}</li>
+          }
+        </ol>
       }
-    </ol>
-  }
-  <div class="session-heading">
-    <div>
-      <p class="eyebrow">La tua lezione</p>
-      <h1>{{ displayName() }}</h1>
+      <div class="student-greeting">
+        <span class="greeting-label" aria-hidden="true">Ciao,</span>
+        <h1>{{ displayName() }}</h1>
+      </div>
     </div>
-    <span class="class-tag"><span aria-hidden="true">✦</span> Impariamo insieme</span>
-  </div>
+    <ul class="status-panel" aria-label="Come sta andando la lezione" aria-live="polite">
+      @for (badge of badges(); track badge.label) {
+        <app-status-badge [tone]="badge.tone" [icon]="badge.icon" [label]="badge.label" />
+      }
+    </ul>
+  </header>
+
   @if (needsJoin()) {
-    <p role="alert">
-      Non sei più dentro la lezione. <a class="button" routerLink="/join">Entra di nuovo</a>
+    <p class="alert-banner" role="alert">
+      Non sei più dentro la lezione. <a class="button primary" routerLink="/join">Entra di nuovo</a>
     </p>
   }
   @if (error(); as message) {
@@ -24,15 +31,18 @@
   @if (notice(); as message) {
     <p role="alert">{{ message }}</p>
   }
-  <div class="lesson-overview">
+
+  <div class="lesson-overview" [class.solo-card]="!exercise()">
     <section
       class="next-action"
-      [class.waiting]="!editingEnabled()"
+      [class.waiting]="!editingEnabled() && !isPaused() && !isEnded()"
+      [class.paused]="isPaused() && !isEnded()"
+      [class.ended]="isEnded()"
       aria-label="Che cosa fare adesso"
       aria-live="polite"
     >
-      <span class="next-icon" aria-hidden="true">{{ editingEnabled() ? '➜' : '◷' }}</span>
-      <div>
+      <span class="next-icon" aria-hidden="true">{{ nextIcon() }}</span>
+      <div class="next-copy">
         <p class="eyebrow">Adesso</p>
         <h2>{{ guidance().title }}</h2>
         <p>{{ guidance().text }}</p>
@@ -41,7 +51,7 @@
     @if (exercise(); as activity) {
       <section class="assignment" aria-label="Esercizio assegnato">
         <span class="assignment-icon" aria-hidden="true">✎</span>
-        <div>
+        <div class="assignment-copy">
           <p class="eyebrow">La tua attività</p>
           <h2>{{ activity.exerciseTitle }}</h2>
           <p>{{ instructions() }}</p>
@@ -49,19 +59,19 @@
       </section>
     }
   </div>
-  <ul class="status-panel" aria-label="Come sta andando la lezione" aria-live="polite">
-    @for (badge of badges(); track badge.label) {
-      <app-status-badge [tone]="badge.tone" [icon]="badge.icon" [label]="badge.label" />
-    }
-  </ul>
+
   <div class="work-area" [class.one-panel]="!usesBlocks()">
     @if (attempt(); as work) {
       @if (usesBlocks()) {
         <section class="work-card" aria-label="Il mio progetto">
-          <h2><span class="step-number" aria-hidden="true">1</span> Il mio progetto</h2>
-          <p class="hint">Scegli un blocco a sinistra. Trascinalo qui e uniscilo agli altri.</p>
-          <p class="save-status" role="status">
-            <span aria-hidden="true">◇</span> {{ autosave.status() }}
+          <div class="card-header">
+            <h2><span class="step-number" aria-hidden="true">1</span> Il mio progetto</h2>
+            <p class="save-status" role="status">
+              <span aria-hidden="true">✓</span> {{ autosave.status() }}
+            </p>
+          </div>
+          <p class="hint card-guide">
+            Scegli un blocco a sinistra, trascinalo qui e uniscilo agli altri.
           </p>
           <app-participant-workspace
             [workspaceJson]="autosave.workspace() ?? work.workspaceJson"
@@ -71,12 +81,14 @@
             [readOnly]="!editingEnabled()"
             (workspaceChanged)="workspaceChanged($event)"
           />
-          <p class="hint">I tuoi blocchi si salvano da soli.</p>
+          <p class="hint card-foot">I tuoi blocchi si salvano da soli.</p>
         </section>
       }
       @if (usesValues()) {
         <section class="work-card" aria-label="Le variabili e l’uscita">
-          <h2><span class="step-number" aria-hidden="true">2</span> Le variabili e l’uscita</h2>
+          <div class="card-header">
+            <h2><span class="step-number" aria-hidden="true">2</span> Le variabili e l’uscita</h2>
+          </div>
           @if (exercise()?.definitionJson; as definition) {
             <app-value-program-panel
               [definitionJson]="definition"
@@ -89,8 +101,10 @@
         </section>
       } @else if (showsQuiz()) {
         <section class="work-card quiz-card" aria-label="La mia risposta">
-          <h2>La mia risposta</h2>
-          <p class="hint">Leggi la domanda. Scrivi la risposta e premi Conferma.</p>
+          <div class="card-header quiz-header">
+            <h2>La mia risposta</h2>
+          </div>
+          <p class="hint quiz-guide">Leggi la domanda, scrivi la risposta e premi Conferma.</p>
           @if (exercise()?.definitionJson; as definition) {
             <app-quiz-panel
               [definitionJson]="definition"
@@ -113,13 +127,15 @@
       </section>
     } @else if (showsGridProgram() && exercise()) {
       <section class="work-card" aria-label="Il mio programma">
-        <h2><span class="step-number" aria-hidden="true">2</span> Il mio programma</h2>
-        <p class="hint">Premi Prova e guarda il personaggio. Raggiungi la stella!</p>
-        @if (trial.active()) {
-          <p class="run-status" role="status">Stai provando: {{ trial.steps() }} passi.</p>
-        } @else {
-          <p class="run-status" role="status">{{ runtimeLabel(runtime.status()) }}</p>
-        }
+        <div class="card-header">
+          <h2><span class="step-number" aria-hidden="true">2</span> Il mio programma</h2>
+          @if (trial.active()) {
+            <p class="run-status active" role="status">Stai provando: {{ trial.steps() }} passi.</p>
+          } @else {
+            <p class="run-status" role="status">{{ runtimeLabel(runtime.status()) }}</p>
+          }
+        </div>
+        <p class="hint card-guide">Premi Prova e guarda il personaggio. Raggiungi la stella!</p>
         @if (board(); as scene) {
           <div class="board-scroll">
             <table
@@ -141,15 +157,30 @@
               </tbody>
             </table>
           </div>
+          <ul class="board-legend" aria-hidden="true">
+            <li><span class="legend-chip legend-start">•</span> Partenza</li>
+            <li><span class="legend-chip legend-goal">★</span> Traguardo</li>
+            <li><span class="legend-chip legend-obstacle">■</span> Ostacolo</li>
+          </ul>
         }
         <p class="actions trial-actions">
-          <button class="primary" type="button" [disabled]="!canTry()" (click)="tryProgram()">
+          <button class="go-action" type="button" [disabled]="!canTry()" (click)="tryProgram()">
             <span aria-hidden="true">▶</span><span>Prova</span>
           </button>
-          <button type="button" [disabled]="!canTry() || trial.running()" (click)="stepProgram()">
+          <button
+            class="secondary"
+            type="button"
+            [disabled]="!canTry() || trial.running()"
+            (click)="stepProgram()"
+          >
             <span aria-hidden="true">▸</span><span>Un passo</span>
           </button>
-          <button type="button" [disabled]="!trial.active()" (click)="resetTrial()">
+          <button
+            class="quiet-button"
+            type="button"
+            [disabled]="!trial.active()"
+            (click)="resetTrial()"
+          >
             <span aria-hidden="true">↻</span><span>Da capo</span>
           </button>
           @if (trial.running()) {
@@ -170,12 +201,22 @@
       </section>
     }
   </div>
+
   <!-- La chat pubblica resta sospesa come nella versione remota. -->
-  <footer class="session-footer">
-    <p class="hint">Se hai bisogno, chiedi all’insegnante.</p>
+  <footer class="session-footer" [class.ended-footer]="isEnded()">
+    <p class="hint">Se hai bisogno, alza la mano e chiedi all’insegnante.</p>
     <div class="actions">
-      <button type="button" [disabled]="busy()" (click)="reload()">Ricarica</button>
-      <button type="button" [disabled]="busy()" (click)="leave()">Esci</button>
+      <button class="quiet-button" type="button" [disabled]="busy()" (click)="reload()">
+        Ricarica
+      </button>
+      <button
+        [class]="isEnded() ? 'primary' : 'quiet-button'"
+        type="button"
+        [disabled]="busy()"
+        (click)="leave()"
+      >
+        Esci
+      </button>
     </div>
   </footer>
 </main>

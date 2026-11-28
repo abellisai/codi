@@ -58,18 +58,27 @@ import { compileValueProgram, type ProgramProblem } from '@exercise-engine/value
     </p>
 
     @if (attesa(); as richiesta) {
-      <p role="status" class="attesa">Il programma aspetta il valore per «{{ richiesta }}».</p>
-      <p class="campo">
-        <label [attr.for]="'valore-' + richiesta">Il valore per «{{ richiesta }}»</label>
-        <input
-          [id]="'valore-' + richiesta"
-          type="number"
-          [value]="valore()"
-          [disabled]="!enabled()"
-          (input)="onValore($event)"
-        />
-        <button type="button" [disabled]="!enabled()" (click)="fornisci()">Dai il valore</button>
-      </p>
+      <div class="attesa-box">
+        <p role="status" class="attesa">Il programma chiede: «{{ richiesta }}»</p>
+        <div class="campo">
+          <label [attr.for]="'valore-' + richiesta">Scrivi il numero per «{{ richiesta }}»</label>
+          <div class="campo-row">
+            <input
+              [id]="'valore-' + richiesta"
+              type="number"
+              inputmode="numeric"
+              placeholder="0"
+              [value]="valore()"
+              [disabled]="!enabled()"
+              (input)="onValore($event)"
+              (keydown.enter)="fornisci()"
+            />
+            <button class="go-action" type="button" [disabled]="!enabled()" (click)="fornisci()">
+              Dai il valore
+            </button>
+          </div>
+        </div>
+      </div>
     }
 
     @if (messaggio(); as testo) {
@@ -89,54 +98,115 @@ import { compileValueProgram, type ProgramProblem } from '@exercise-engine/value
       }
     }
 
-    <p class="actions">
-      <button class="primary" type="button" [disabled]="!enabled() || inCorso()" (click)="prova()">
-        Prova il programma
+    <p class="actions vp-actions">
+      <button
+        class="go-action"
+        type="button"
+        [disabled]="!enabled() || inCorso()"
+        (click)="prova()"
+      >
+        <span aria-hidden="true">▶</span> Prova il programma
       </button>
-      <button type="button" [disabled]="!inCorso()" (click)="azzera()">Da capo</button>
+      <button class="quiet-button" type="button" [disabled]="!inCorso()" (click)="azzera()">
+        <span aria-hidden="true">↻</span> Da capo
+      </button>
       <!-- Chiedere l'esito è una cosa diversa dal provare: la prova è dell'alunno e non viene
            verificata, l'esito lo calcola il server eseguendo il programma sui casi di prova. -->
       <button
-        class="secondary"
+        class="primary"
         type="button"
         [disabled]="!enabled() || busy()"
         (click)="chiediEsito()"
       >
-        Fai correggere
+        <span aria-hidden="true">★</span> Fai correggere
       </button>
     </p>
-    <p class="note">
-      Premi Prova per vedere il risultato. Quando hai finito, premi Fai correggere.
+    <p class="hint note">
+      Premi <strong>Prova il programma</strong> per provare. Quando sei pronto, premi
+      <strong>Fai correggere</strong>.
     </p>
   `,
   styles: `
     .variables {
-      border-collapse: collapse;
-      margin-block: 0.5rem;
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      margin: 0.5rem 0 0.85rem;
+      border: 2px solid #dce3f2;
+      border-radius: 1rem;
+      overflow: hidden;
     }
-    .variables th,
-    .variables td {
-      border: 2px solid #dce2ef;
-      padding: 0.7rem 1rem;
+    .variables thead th {
+      background: #f1f4fc;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0.55rem 0.95rem;
       text-align: left;
     }
+    .variables tbody th,
+    .variables tbody td {
+      border-top: 1.5px solid #e4eaf6;
+      padding: 0.7rem 0.95rem;
+      text-align: left;
+      font-size: 1.15rem;
+    }
+    .variables tbody td {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--purple);
+    }
     .uscita {
+      padding: 0.9rem 1.1rem;
+      border-radius: 1rem;
+      background: #f4f7fe;
+      border: 2px solid #dce5f7;
       font-size: 1.2rem;
+      margin: 0.5rem 0 0.85rem;
     }
     .vuota {
-      opacity: 0.7;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+    .attesa-box {
+      padding: 1rem 1.1rem;
+      border-radius: 1.15rem;
+      background: #fff7e0;
+      border: 2px solid #ebd082;
+      margin: 0.75rem 0;
     }
     .attesa {
-      font-weight: 700;
+      margin: 0 0 0.65rem;
+      font-weight: 800;
+      color: #744d00;
+    }
+    .campo-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
     }
     .campo input {
-      font-size: 1.2rem;
-      padding: 0.4rem 0.6rem;
-      width: min(100%, 12rem);
+      font-size: 1.35rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 0.5rem 0.8rem;
+      width: min(100%, 10rem);
     }
-    .actions button {
-      font-size: 1.1rem;
-      padding: 0.5rem 1rem;
+    .diagnosi {
+      margin: 0.5rem 0 0.85rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.9rem;
+      background: #f8faff;
+      border: 1.5px solid #dce3f2;
+      font-size: 1rem;
+    }
+    .vp-actions {
+      margin-top: 0.85rem;
+    }
+    .note {
+      margin: 0.6rem 0 0;
     }
   `,
 })

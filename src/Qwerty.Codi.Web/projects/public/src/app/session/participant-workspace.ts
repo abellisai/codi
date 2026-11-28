@@ -28,9 +28,9 @@ import {
     }`,
   styles: `
     .workspace {
-      height: clamp(320px, 44vh, 480px);
-      border: 2px solid #dce2ef;
-      border-radius: 1rem;
+      height: clamp(360px, 48vh, 520px);
+      border: 2px solid #d4ddef;
+      border-radius: 1.1rem;
       overflow: hidden;
       width: 100%;
     }

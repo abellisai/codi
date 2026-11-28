@@ -926,6 +926,21 @@ describe('Pagina dell’alunno', () => {
     expect(pageText()).not.toContain('impronta-progetto');
   });
 
+  it('mostra la legenda della griglia e mette in evidenza Esci solo a lezione conclusa', async () => {
+    await mount();
+    expect(page().querySelector('.board-legend')?.textContent).toContain('Traguardo');
+    expect(button('Esci').classList.contains('quiet-button')).toBe(true);
+
+    realtime.desiredState.set({
+      ...snapshot('Exercise', true).desiredState,
+      view: 'Goodbye',
+      interactionEnabled: false,
+    });
+    await flush();
+    expect(button('Esci').classList.contains('primary')).toBe(true);
+    expect(page().querySelector('.error')).toBeNull();
+  });
+
   async function mount(): Promise<void> {
     harness = await RouterTestingHarness.create('/lezione');
     await flush();

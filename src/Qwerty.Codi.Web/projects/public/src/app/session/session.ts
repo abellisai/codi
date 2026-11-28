@@ -409,6 +409,16 @@ export class ParticipantSession implements OnInit {
     };
   });
 
+  protected readonly isPaused = computed(() => this.permissions()?.teacherPaused === true);
+  protected readonly isEnded = computed(
+    () => this.permissions()?.view === 'Goodbye' || this.connection() === 'ended',
+  );
+  protected readonly nextIcon = computed(() => {
+    if (this.isEnded()) return '★';
+    if (this.isPaused()) return '⏸';
+    return this.editingEnabled() ? '➜' : '◷';
+  });
+
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
@@ -607,6 +617,7 @@ export class ParticipantSession implements OnInit {
       this.exercise.set(null);
       this.attempt.set(null);
       this.busy.set(false);
+      this.error.set('');
       this.realtime.setWorkspaceHash(null);
       return Promise.resolve();
     }

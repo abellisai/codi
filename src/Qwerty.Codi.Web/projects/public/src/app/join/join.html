@@ -3,7 +3,7 @@
     <span class="join-icon" aria-hidden="true">➜</span>
     <p class="eyebrow">Pronti per cominciare?</p>
     <h1>Entra nella lezione</h1>
-    <p>Ti bastano il tuo nome e 8 cifre.</p>
+    <p class="join-subtitle">Scrivi il tuo nome e il codice di 8 cifre.</p>
   </div>
   <p class="presence" [class.started]="inPlay()" role="status">
     <span aria-hidden="true">{{ inPlay() ? '✓' : '◷' }}</span>
@@ -38,7 +38,7 @@
       <label for="codice"
         ><span class="step-number" aria-hidden="true">2</span> Scrivi il codice</label
       >
-      <p id="code-help" class="hint">Sono le 8 cifre che ti dà l’insegnante.</p>
+      <p id="code-help" class="hint">Sono le 8 cifre che ti dice l’insegnante.</p>
       <input
         id="codice"
         class="code-input"
@@ -52,7 +52,21 @@
         [value]="code()"
         (input)="onCode($event)"
       />
-      <p id="code-progress" class="hint" role="status">
+      <div class="code-dots" aria-hidden="true">
+        @for (slot of [0, 1, 2, 3, 4, 5, 6, 7]; track slot) {
+          <span
+            class="code-dot"
+            [class.filled]="code().length > slot"
+            [class.complete]="code().length === 8"
+          ></span>
+        }
+      </div>
+      <p
+        id="code-progress"
+        class="hint code-progress"
+        [class.ready]="code().length === 8"
+        role="status"
+      >
         {{ code().length === 8 ? '✓ Il codice è completo.' : code().length + ' cifre su 8' }}
       </p>
     </div>
@@ -64,7 +78,7 @@
         {{
           displayName().trim() === ''
             ? 'Prima scrivi il tuo nome.'
-            : 'Completa il codice per entrare.'
+            : 'Completa tutte le 8 cifre del codice.'
         }}
       </p>
     }
@@ -72,7 +86,7 @@
   <div class="fallback">
     <button
       type="button"
-      class="secondary"
+      class="link-button"
       [attr.aria-expanded]="showChain()"
       aria-controls="school-chain"
       [disabled]="busy()"
@@ -125,5 +139,5 @@
       </button>
     </section>
   }
-  <p class="back"><a class="button" routerLink="/">Torna all’inizio</a></p>
+  <p class="back"><a class="back-link" routerLink="/">← Torna all’inizio</a></p>
 </main>

@@ -266,6 +266,21 @@ describe('Ingresso dell’alunno', () => {
     expect(nameField().value).toBe('Luca');
   });
 
+  it('accende gli 8 indicatori del codice mano a mano che il bambino scrive', async () => {
+    await mount();
+    expect(page().querySelectorAll('.code-dot')).toHaveLength(8);
+    expect(page().querySelectorAll('.code-dot.filled')).toHaveLength(0);
+
+    typeCode('1234');
+    await flush();
+    expect(page().querySelectorAll('.code-dot.filled')).toHaveLength(4);
+    expect(page().querySelectorAll('.code-dot.complete')).toHaveLength(0);
+
+    typeCode('12345678');
+    await flush();
+    expect(page().querySelectorAll('.code-dot.complete')).toHaveLength(8);
+  });
+
   async function mount(): Promise<void> {
     harness = await RouterTestingHarness.create('/join');
     await flush();

@@ -15,12 +15,12 @@ import { RouterOutlet } from '@angular/router';
     .brand-header {
       display: flex;
       align-items: center;
-      padding: 1rem 1.5rem 0;
+      padding: 0.65rem 1.25rem 0;
     }
 
     .brand-logo {
       display: block;
-      width: clamp(8rem, 18vw, 11rem);
+      width: clamp(6.5rem, 12vw, 8.5rem);
       max-width: 100%;
       height: auto;
     }
