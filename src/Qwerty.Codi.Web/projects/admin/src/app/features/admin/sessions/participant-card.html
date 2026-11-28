@@ -1,111 +1,201 @@
-<!-- La card è il colpo d'occhio sulla classe: ciò che si legge senza aprire un dettaglio.
-     La selezione è dichiarata dalla pagina, che sa quale alunno è aperto; i fatti del dettaglio e
-     l'anteprima dei blocchi si mostrano solo per la card selezionata (§14.3). -->
+<!-- La card è il colpo d'occhio sulla classe: poche informazioni chiare in italiano, due azioni
+     quotidiane leggibili e un menu «Altre azioni» per i comandi rari o distruttivi (§14.1, §14.3). -->
 <article
   hlmCard
+  class="participant-card"
   [class.selected]="isSelected()"
+  [class.excluded]="participant().admissionStatus !== 'Admitted'"
   [attr.aria-label]="'Partecipante: ' + participant().displayName"
 >
-  <div hlmCardHeader>
-    <h3 hlmCardTitle>{{ participant().displayName }}</h3>
-    <p hlmCardDescription>
-      {{ stationLabel() }} · {{ presence(participant().presence) }}
-      @if (unreadLabel() > 0) {
-        <span class="unread">{{ unreadLabel() }} messaggi non letti</span>
-      }
-    </p>
+  <div hlmCardHeader class="card-head">
+    <div class="card-title-row">
+      <h3 hlmCardTitle>{{ participant().displayName }}</h3>
+      <span hlmBadge [variant]="presenceVariant()" class="presence-badge">
+        <span
+          class="presence-dot"
+          [class.fresh]="participant().presence === 'Fresh'"
+          aria-hidden="true"
+        ></span>
+        {{ presence(participant().presence) }}
+      </span>
+    </div>
+    @if (stationLabel() !== '' || unreadLabel() > 0) {
+      <p hlmCardDescription class="card-sub">
+        @if (stationLabel() !== '') {
+          <span>{{ stationLabel() }}</span>
+        }
+        @if (unreadLabel() > 0) {
+          <span class="unread">{{ unreadLabel() }} messaggi non letti</span>
+        }
+      </p>
+    }
   </div>
 
-  <div hlmCardContent>
-    <dl class="facts">
-      <div class="fact">
-        <dt>Stato</dt>
-        <dd>{{ viewLabel() }}</dd>
-      </div>
-      <div class="fact">
-        <dt>Lavoro</dt>
-        <dd>{{ workLabel() }}</dd>
-      </div>
-      <div class="fact">
-        <dt>Osservato</dt>
-        <dd>{{ observedLabel() }}</dd>
-      </div>
-    </dl>
+  <div hlmCardContent class="card-body">
+    <p class="status-line" [attr.data-tone]="statusTone()">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span>{{ statusLabel() }}</span>
+    </p>
+    @if (workSummary() !== '') {
+      <p class="work-line">{{ workSummary() }}</p>
+    }
 
     @if (participant().admissionStatus !== 'Admitted') {
-      <p class="flag">escluso</p>
+      <p class="flag">Escluso dalla lezione</p>
     }
     @if (participant().recoveryBlocked) {
       <!-- Il blocco di recupero (§12.3) deve vedersi a colpo d'occhio: l'alunno non può agire, il
            lavoro resta com'è, e la card dice che è la regia a dover decidere la ripresa. -->
-      <p class="flag recovery">blocco di recupero: controlli chiusi, lavoro conservato</p>
+      <p class="flag recovery">Blocco di recupero: controlli chiusi, lavoro conservato</p>
     }
   </div>
 
   <div hlmCardFooter class="actions">
-    @for (action of actions(); track action.key) {
-      @if (action.requiresConfirmation) {
-        <!-- L'azzeramento chiede conferma: la conferma porta il tentativo mostrato, che il server
-             verifica di nuovo prima di archiviarlo (§10.6). -->
-        <hlm-dialog>
+    <div class="primary-actions">
+      @for (action of primaryActions(); track action.key) {
+        @if (action.requiresConfirmation) {
+          <hlm-dialog>
+            <button
+              hlmBtn
+              type="button"
+              size="sm"
+              variant="destructive"
+              hlmDialogTrigger
+              [attr.aria-label]="labelFor(action)"
+              [disabled]="busy() || !action.enabled"
+            >
+              <ng-icon [name]="action.icon" aria-hidden="true" />
+              {{ buttonText(action) }}
+            </button>
+            <hlm-dialog-content *hlmDialogPortal="let ctx">
+              <hlm-dialog-header>
+                <h2 hlmDialogTitle>
+                  {{
+                    action.confirmTitle ??
+                      'Azzerare il lavoro di ' + participant().displayName + '?'
+                  }}
+                </h2>
+                <p hlmDialogDescription>{{ action.confirmText }}</p>
+              </hlm-dialog-header>
+              <hlm-dialog-footer>
+                <button hlmBtn type="button" variant="outline" hlmDialogClose>Annulla</button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="destructive"
+                  [disabled]="busy()"
+                  hlmDialogClose
+                  (click)="run(action.key)"
+                >
+                  {{ action.confirmLabel ?? 'Azzera' }}
+                </button>
+              </hlm-dialog-footer>
+            </hlm-dialog-content>
+          </hlm-dialog>
+        } @else {
           <button
             hlmBtn
             type="button"
-            size="icon-xs"
-            variant="destructive"
-            hlmDialogTrigger
-            [hlmTooltip]="action.label"
+            size="sm"
+            [variant]="action.emphasis ?? 'outline'"
             [attr.aria-label]="labelFor(action)"
+            [attr.aria-pressed]="
+              action.toggle ? (action.key === 'chat' ? chatOpen() : isSelected()) : null
+            "
             [disabled]="busy() || !action.enabled"
+            (click)="run(action.key)"
           >
             <ng-icon [name]="action.icon" aria-hidden="true" />
+            {{ buttonText(action) }}
           </button>
-          <hlm-dialog-content *hlmDialogPortal="let ctx">
-            <hlm-dialog-header>
-              <h2 hlmDialogTitle>
-                {{
-                  action.confirmTitle ?? 'Azzerare il lavoro di ' + participant().displayName + '?'
-                }}
-              </h2>
-              <p hlmDialogDescription>{{ action.confirmText }}</p>
-            </hlm-dialog-header>
-            <hlm-dialog-footer>
-              <button hlmBtn type="button" variant="outline" hlmDialogClose>Annulla</button>
-              <button
-                hlmBtn
-                type="button"
-                variant="destructive"
-                [disabled]="busy()"
-                hlmDialogClose
-                (click)="run(action.key)"
-              >
-                {{ action.confirmLabel ?? 'Azzera' }}
-              </button>
-            </hlm-dialog-footer>
-          </hlm-dialog-content>
-        </hlm-dialog>
-      } @else {
-        <button
-          hlmBtn
-          type="button"
-          size="icon-xs"
-          variant="outline"
-          [hlmTooltip]="action.label"
-          [attr.aria-label]="labelFor(action)"
-          [attr.aria-pressed]="
-            action.toggle ? (action.key === 'chat' ? chatOpen() : isSelected()) : null
-          "
-          [disabled]="busy() || !action.enabled"
-          (click)="run(action.key)"
-        >
-          <ng-icon [name]="action.icon" aria-hidden="true" />
-        </button>
+        }
       }
+    </div>
+
+    @if (secondaryActions().length > 0) {
+      <button
+        hlmBtn
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        [hlmTooltip]="'Altre azioni'"
+        [attr.aria-label]="'Altre azioni: ' + participant().displayName"
+        [attr.aria-expanded]="moreOpen()"
+        (click)="toggleMore()"
+      >
+        <ng-icon name="lucideEllipsisVertical" aria-hidden="true" />
+      </button>
     }
   </div>
 
+  @if (moreOpen() && secondaryActions().length > 0) {
+    <div
+      class="more-menu"
+      role="group"
+      [attr.aria-label]="'Altre azioni per ' + participant().displayName"
+    >
+      @for (action of secondaryActions(); track action.key) {
+        @if (action.requiresConfirmation) {
+          <hlm-dialog>
+            <button
+              hlmBtn
+              type="button"
+              size="sm"
+              variant="ghost"
+              class="more-item destructive"
+              hlmDialogTrigger
+              [attr.aria-label]="labelFor(action)"
+              [disabled]="busy() || !action.enabled"
+            >
+              <ng-icon [name]="action.icon" aria-hidden="true" />
+              {{ action.label }}
+            </button>
+            <hlm-dialog-content *hlmDialogPortal="let ctx">
+              <hlm-dialog-header>
+                <h2 hlmDialogTitle>
+                  {{
+                    action.confirmTitle ??
+                      'Azzerare il lavoro di ' + participant().displayName + '?'
+                  }}
+                </h2>
+                <p hlmDialogDescription>{{ action.confirmText }}</p>
+              </hlm-dialog-header>
+              <hlm-dialog-footer>
+                <button hlmBtn type="button" variant="outline" hlmDialogClose>Annulla</button>
+                <button
+                  hlmBtn
+                  type="button"
+                  variant="destructive"
+                  [disabled]="busy()"
+                  hlmDialogClose
+                  (click)="run(action.key)"
+                >
+                  {{ action.confirmLabel ?? 'Azzera' }}
+                </button>
+              </hlm-dialog-footer>
+            </hlm-dialog-content>
+          </hlm-dialog>
+        } @else {
+          <button
+            hlmBtn
+            type="button"
+            size="sm"
+            variant="ghost"
+            class="more-item"
+            [attr.aria-label]="labelFor(action)"
+            [disabled]="busy() || !action.enabled"
+            (click)="run(action.key)"
+          >
+            <ng-icon [name]="action.icon" aria-hidden="true" />
+            {{ action.label }}
+          </button>
+        }
+      }
+    </div>
+  }
+
   @if (editingName()) {
-    <form [formRoot]="nameForm" hlmCardContent>
+    <form [formRoot]="nameForm" hlmCardContent class="rename-form">
       <div hlmField>
         <label hlmFieldLabel [for]="'participant-name-' + participant().participantId"
           >Nome dell’alunno</label
@@ -121,10 +211,19 @@
           }
         }
       </div>
-      <button hlmBtn type="submit" variant="outline" [disabled]="busy()">Salva nome</button>
-      <button hlmBtn type="button" variant="outline" [disabled]="busy()" (click)="cancelRename()">
-        Annulla
-      </button>
+      <div class="rename-actions">
+        <button hlmBtn type="submit" size="sm" [disabled]="busy()">Salva nome</button>
+        <button
+          hlmBtn
+          type="button"
+          size="sm"
+          variant="outline"
+          [disabled]="busy()"
+          (click)="cancelRename()"
+        >
+          Annulla
+        </button>
+      </div>
     </form>
   }
 
@@ -136,29 +235,29 @@
           <dd>{{ open.assignment?.exerciseTitle ?? '—' }}</dd>
         </div>
         <div class="fact">
-          <dt>Ambito</dt>
-          <dd>{{ open.assignment?.scope ?? '—' }}</dd>
-        </div>
-        <div class="fact">
           <dt>Tentativi</dt>
           <dd>{{ open.attemptCount }}</dd>
+        </div>
+        <div class="fact">
+          <dt>Stato osservato</dt>
+          <dd>{{ observedLabel() }}</dd>
+        </div>
+        <div class="fact">
+          <dt>Ultimo salvataggio</dt>
+          <dd>{{ instant(open.attempt?.lastSavedAtUtc ?? null) }}</dd>
         </div>
         <div class="fact">
           <dt>Progetto</dt>
           <dd>rev. {{ open.attempt?.projectRevision ?? '—' }}</dd>
         </div>
         <div class="fact">
-          <dt>Salvato</dt>
-          <dd>{{ instant(open.attempt?.lastSavedAtUtc ?? null) }}</dd>
-        </div>
-        <div class="fact">
           <dt>Checkpoint</dt>
-          <dd>{{ open.attempt?.hasCheckpoint ? 'presente' : 'assente' }}</dd>
+          <dd>{{ open.attempt?.hasCheckpoint ? 'Presente' : 'Assente' }}</dd>
         </div>
       </dl>
 
       <section class="preview" aria-label="Anteprima dei blocchi dell'alunno">
-        <h4 class="preview-title">Blocchi dell'alunno</h4>
+        <h4 class="preview-title">Blocchi dell’alunno</h4>
         @if (preview(); as anteprima) {
           <p class="preview-when">
             <span>rev. {{ anteprima.projectRevision }}</span>

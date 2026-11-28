@@ -1,25 +1,68 @@
 @if (!online()) {
-  <p role="status">
+  <p class="offline-banner" role="status">
     Collegamento docente interrotto. I dati possono essere superati e i comandi sono sospesi.
   </p>
 }
 @for (command of commands(); track command.commandId) {
   @for (delivery of command.deliveries; track delivery.participantId) {
     @if (delivery.requiresRecovery) {
-      <p role="alert">Un alunno richiede il recupero del lavoro.</p>
+      <p class="recovery-banner" role="alert">Un alunno richiede il recupero del lavoro.</p>
     }
   }
 }
-<!-- Il dialogo serve solo a confermare la chiusura: avvolge la pagina perché il pulsante «Stop» che
-     lo apre sta nella barra dei comandi. -->
+
+<!-- Il dialogo conferma la chiusura definitiva della lezione. -->
 <hlm-dialog>
-  <section class="admin-page">
+  <section class="admin-page regia-page">
     <app-detail-header
       [crumbs]="crumbs()"
       icon="lucideMonitorPlay"
       [title]="title()"
       [subtitle]="subtitle()"
-    />
+    >
+      @if (session(); as current) {
+        <div class="header-controls">
+          <span hlmBadge [variant]="statusBadgeVariant()">{{ statusLabel(current.status) }}</span>
+          @if (current.status === 'Active') {
+            <button
+              hlmBtn
+              type="button"
+              size="sm"
+              variant="outline"
+              [disabled]="busy() || !canPause()"
+              (click)="pause()"
+            >
+              <ng-icon name="lucidePause" aria-hidden="true" />
+              Pausa
+            </button>
+          } @else if (current.status === 'Paused') {
+            <button
+              hlmBtn
+              type="button"
+              size="sm"
+              [disabled]="busy() || !canResume()"
+              (click)="resume()"
+            >
+              <ng-icon name="lucidePlay" aria-hidden="true" />
+              Riprendi
+            </button>
+          }
+          @if (current.status !== 'Ended') {
+            <button
+              hlmBtn
+              type="button"
+              size="sm"
+              variant="destructive"
+              hlmDialogTrigger
+              [disabled]="busy() || !canEnd()"
+            >
+              <ng-icon name="lucideCircleStop" aria-hidden="true" />
+              Concludi
+            </button>
+          }
+        </div>
+      }
+    </app-detail-header>
 
     @if (missingId()) {
       <p class="error" role="alert">
@@ -40,228 +83,434 @@
     @if (loading()) {
       <p role="status">Caricamento della sessione in corso…</p>
     } @else if (session(); as current) {
-      <!-- Stato in evidenza: dice a colpo d'occhio dove si trova la classe. La revisione non compare:
-           è il token che il server usa per ordinare i comandi, e la pagina lo invia senza mostrarlo. -->
-      <section class="status" aria-label="Stato della sessione" aria-live="polite">
-        <p class="status-line">
-          <span class="status-caption">Stato</span>
-          <strong class="status-value">{{ statusLabel(current.status) }}</strong>
-        </p>
-        <dl class="facts">
-          <div class="fact">
-            <dt>Ingressi</dt>
-            <dd>{{ admissions(current.admissionsOpen) }}</dd>
-          </div>
-          <div class="fact">
-            <dt>Avvio</dt>
-            <dd>{{ instant(current.startedAtUtc) }}</dd>
-          </div>
-          <div class="fact">
-            <dt>Fine</dt>
-            <dd>{{ instant(current.endedAtUtc) }}</dd>
-          </div>
-        </dl>
-
-        <!-- Codice di ingresso (§9.4): è il modo con cui gli alunni entrano senza scegliere scuola e
-             classe. Compare all'avvio e resta lo stesso anche in pausa, così si detta una volta sola. -->
-        @if (joinCode(); as code) {
-          <div class="join-code">
-            <p class="join-code-caption">Codice da dettare agli alunni</p>
-            <p class="join-code-value">{{ code }}</p>
-            <button hlmBtn type="button" variant="outline" (click)="copyJoinCode()">
-              {{ copied() ? 'Codice copiato' : 'Copia il codice' }}
-            </button>
-            <p class="join-code-hint">
-              Sull’altro PC gli alunni aprono l’app, inseriscono il codice e il loro nome.
+      <!-- 1. STATO AULA: preparazione (Lobby), codice + postazioni (Active/Paused), o riepilogo (Ended) -->
+      @if (current.status === 'Lobby') {
+        <section hlmCard class="lobby-card" aria-label="Preparazione dell'aula">
+          <div hlmCardHeader>
+            <h2 hlmCardTitle>Prepara l’aula</h2>
+            <p hlmCardDescription>
+              Indica quante postazioni devono collegarsi prima di avviare gli esercizi, poi apri
+              l’aula per ottenere il codice da dettare ai bambini.
             </p>
           </div>
-        }
-      </section>
-
-      <section class="commands" aria-label="Comandi di classe">
-        <button
-          hlmBtn
-          type="button"
-          variant="outline"
-          [disabled]="busy() || !canChangeAdmissions()"
-          (click)="changeAdmissions()"
-        >
-          {{ current.admissionsOpen ? 'Chiudi gli ingressi' : 'Apri gli ingressi' }}
-        </button>
-        <button
-          hlmBtn
-          type="button"
-          variant="outline"
-          [disabled]="busy() || !canStart()"
-          (click)="start()"
-        >
-          <ng-icon name="lucidePlay" aria-hidden="true" />
-          Avvia
-        </button>
-        <button
-          hlmBtn
-          type="button"
-          variant="outline"
-          [disabled]="busy() || !canPause()"
-          (click)="pause()"
-        >
-          <ng-icon name="lucidePause" aria-hidden="true" />
-          Pausa
-        </button>
-        <button
-          hlmBtn
-          type="button"
-          variant="outline"
-          [disabled]="busy() || !canResume()"
-          (click)="resume()"
-        >
-          <ng-icon name="lucideRotateCcw" aria-hidden="true" />
-          Riprendi
-        </button>
-        <!-- Stop chiede conferma in un dialogo, perché la chiusura è definitiva. Il pulsante è
-             disabilitato da solo, quindi l'azione non è offerta quando non è ammessa. -->
-        <button
-          hlmBtn
-          type="button"
-          variant="destructive"
-          hlmDialogTrigger
-          [disabled]="busy() || !canEnd()"
-        >
-          <ng-icon name="lucideCircleStop" aria-hidden="true" />
-          Stop
-        </button>
-      </section>
-
-      <p class="busy" role="status">{{ busy() ? 'Comando in corso…' : '' }}</p>
-
-      <!-- Contenuto della sessione (§6.4): assegnazione, abilitazione ed esecuzione. I comandi di
-           classe valgono per tutti gli alunni ammessi, le azioni individuali stanno nella griglia.
-           Il pulsante è disabilitato quando la classe non è in corso, così l'azione offerta non è
-           una che il server rifiuterebbe. -->
-      <section class="content" aria-label="Contenuto della sessione">
-        <h2>Attività</h2>
-        <div class="commands">
-          <hlm-dialog>
-            <button
-              hlmBtn
-              type="button"
-              variant="outline"
-              hlmDialogTrigger
-              [disabled]="busy() || !canCommandActivity()"
-              [attr.aria-describedby]="
-                busy() || !canCommandActivity() ? 'activity-disabled-reason' : null
-              "
-              (click)="prepareAssignment()"
-            >
-              <ng-icon name="lucideClipboardList" aria-hidden="true" />
-              Assegna esercizio
-            </button>
-            <hlm-dialog-content *hlmDialogPortal="let ctx">
-              <hlm-dialog-header>
-                <h2 hlmDialogTitle>Assegnare un esercizio alla classe</h2>
-                <p hlmDialogDescription>
-                  La casella sceglie l’esercizio: il server assegna la sua ultima versione
-                  pubblicata. Il lavoro comincia bloccato e si abilita dopo.
+          <form [formRoot]="lobbyForm" hlmCardContent class="lobby-form">
+            <div hlmField class="stations-field">
+              <label hlmFieldLabel for="lobby-expected-stations">
+                Postazioni attese (facoltativo)
+              </label>
+              <input
+                hlmInput
+                id="lobby-expected-stations"
+                type="text"
+                inputmode="numeric"
+                placeholder="es. 12"
+                [formField]="lobbyForm.stations"
+              />
+              <p hlmFieldDescription>
+                Se inserisci un numero, gli esercizi si sbloccano quando tutte le postazioni sono
+                collegate (potrai sempre modificarlo).
+              </p>
+              @if (lobbyForm.stations().touched() && lobbyForm.stations().invalid()) {
+                @for (error of lobbyForm.stations().errors(); track error.kind) {
+                  <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+                }
+              }
+            </div>
+            <div class="lobby-actions">
+              <button hlmBtn type="submit" [disabled]="busy() || !canStart()">
+                <ng-icon name="lucidePlay" aria-hidden="true" />
+                Apri l’aula
+              </button>
+            </div>
+          </form>
+        </section>
+      } @else if (current.status === 'Active' || current.status === 'Paused') {
+        <section class="classroom-bar" aria-label="Stato dell'aula e accesso" aria-live="polite">
+          @if (joinCode(); as code) {
+            <div hlmCard class="bar-card code-card">
+              <div hlmCardContent class="code-body">
+                <div class="code-top">
+                  <p class="eyebrow">Codice da dettare agli alunni</p>
+                  <button
+                    hlmBtn
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    [disabled]="busy() || !canChangeAdmissions()"
+                    (click)="changeAdmissions()"
+                  >
+                    <ng-icon
+                      [name]="current.admissionsOpen ? 'lucideLock' : 'lucideLockOpen'"
+                      aria-hidden="true"
+                    />
+                    {{ current.admissionsOpen ? 'Chiudi ingressi' : 'Apri ingressi' }}
+                  </button>
+                </div>
+                <div class="code-row">
+                  <p class="join-code-value">{{ code }}</p>
+                  <button hlmBtn type="button" size="sm" variant="outline" (click)="copyJoinCode()">
+                    <ng-icon [name]="copied() ? 'lucideCheck' : 'lucideCopy'" aria-hidden="true" />
+                    {{ copied() ? 'Copiato' : 'Copia il codice' }}
+                  </button>
+                </div>
+                <p class="hint">
+                  Ingressi: <strong>{{ admissions(current.admissionsOpen) }}</strong> · Sul loro PC
+                  i bambini inseriscono il codice e il proprio nome.
                 </p>
-              </hlm-dialog-header>
-              @if (boxes().length === 0) {
-                <p>
-                  La lezione non ha esercizi nella sequenza: aggiungili dalla pagina della lezione.
+              </div>
+            </div>
+          }
+
+          <div hlmCard class="bar-card stations-card" [class.ready]="allStationsReady()">
+            <div hlmCardContent class="stations-body">
+              <div class="stations-top">
+                <p class="eyebrow">Postazioni collegate</p>
+                @if (!editingStations()) {
+                  <button
+                    hlmBtn
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    (click)="openStationsEditor()"
+                  >
+                    {{ expectedStations() === null ? 'Imposta numero atteso' : 'Cambia numero' }}
+                  </button>
+                }
+              </div>
+
+              @if (expectedStations(); as expected) {
+                <p class="stations-count">
+                  <strong>{{ admittedCount() }}</strong>
+                  <span>su {{ expected }}</span>
                 </p>
+                <div
+                  class="progress-track"
+                  role="progressbar"
+                  aria-label="Postazioni collegate"
+                  [attr.aria-valuenow]="admittedCount()"
+                  aria-valuemin="0"
+                  [attr.aria-valuemax]="expected"
+                >
+                  <div
+                    class="progress-fill"
+                    [class.complete]="allStationsReady()"
+                    [style.width.%]="stationsProgressPercent()"
+                  ></div>
+                </div>
+                @if (allStationsReady()) {
+                  <p class="stations-status complete">
+                    Tutte le postazioni sono collegate: ora puoi avviare un esercizio.
+                  </p>
+                } @else {
+                  <p class="stations-status">
+                    {{
+                      missingStations() === 1
+                        ? 'Manca 1 postazione prima di far partire l’esercizio.'
+                        : 'Mancano ' +
+                          missingStations() +
+                          ' postazioni prima di far partire l’esercizio.'
+                    }}
+                  </p>
+                }
               } @else {
-                <ul class="boxes">
-                  @for (box of boxes(); track box.id) {
-                    <li>
-                      <span>{{ box.position }}. {{ box.title }}</span>
+                <p class="stations-count">
+                  <strong>{{ admittedCount() }}</strong>
+                  <span>{{ admittedCount() === 1 ? 'alunno collegato' : 'alunni collegati' }}</span>
+                </p>
+                <p class="stations-status">
+                  {{
+                    admittedCount() === 0
+                      ? 'In attesa del primo alunno…'
+                      : 'Pronto: puoi avviare un esercizio quando vuoi.'
+                  }}
+                </p>
+              }
+
+              @if (editingStations()) {
+                <form [formRoot]="stationsForm" class="stations-inline-form">
+                  <div hlmField>
+                    <label hlmFieldLabel for="edit-expected-stations">Postazioni attese</label>
+                    <input
+                      hlmInput
+                      id="edit-expected-stations"
+                      type="text"
+                      inputmode="numeric"
+                      placeholder="es. 12"
+                      [formField]="stationsForm.stations"
+                    />
+                    @if (stationsForm.stations().touched() && stationsForm.stations().invalid()) {
+                      @for (error of stationsForm.stations().errors(); track error.kind) {
+                        <hlm-field-error [validator]="error.kind">{{
+                          error.message
+                        }}</hlm-field-error>
+                      }
+                    }
+                  </div>
+                  <div class="stations-inline-actions">
+                    <button hlmBtn type="submit" size="xs" [disabled]="busy()">Salva</button>
+                    @if (expectedStations() !== null) {
                       <button
                         hlmBtn
                         type="button"
+                        size="xs"
                         variant="outline"
                         [disabled]="busy()"
-                        (click)="assign(box.id)"
+                        (click)="clearExpectedStations()"
                       >
-                        Assegna
+                        Nessun limite
                       </button>
-                    </li>
-                  }
-                </ul>
+                    }
+                    <button
+                      hlmBtn
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      (click)="cancelStationsEditor()"
+                    >
+                      Annulla
+                    </button>
+                  </div>
+                </form>
               }
-              <hlm-dialog-footer>
-                <button hlmBtn type="button" variant="outline" hlmDialogClose>Chiudi</button>
-              </hlm-dialog-footer>
-            </hlm-dialog-content>
-          </hlm-dialog>
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            [disabled]="busy() || !canEnableClass()"
-            [attr.aria-describedby]="
-              busy() || !canEnableClass() ? 'activity-disabled-reason' : null
-            "
-            (click)="enableClass()"
-          >
-            <ng-icon name="lucideCircleCheck" aria-hidden="true" />
-            Permetti di lavorare
-          </button>
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            [disabled]="busy() || !canRunClass()"
-            [attr.aria-describedby]="busy() || !canRunClass() ? 'activity-disabled-reason' : null"
-            (click)="runClass()"
-          >
-            <ng-icon name="lucideRocket" aria-hidden="true" />
-            Esegui i programmi di tutti
-          </button>
-          <button
-            hlmBtn
-            type="button"
-            variant="outline"
-            [disabled]="busy() || !canRunClass()"
-            [attr.aria-describedby]="busy() || !canRunClass() ? 'activity-disabled-reason' : null"
-            (click)="restartClass()"
-          >
-            <ng-icon name="lucideRotateCcw" aria-hidden="true" />
-            Riavvia la classe
-          </button>
-        </div>
-        <!-- «Accettato» non è «applicato»: l'esito dice quante consegne sono state messe in coda. -->
-        @if (activityDisabledReason(); as reason) {
-          <p id="activity-disabled-reason" class="text-muted-foreground text-sm" role="status">
-            {{ reason }}
-          </p>
-        }
-        <p class="busy" role="status">{{ notice() }}</p>
-      </section>
+            </div>
+          </div>
+        </section>
+      } @else {
+        <section class="ended-summary" aria-label="Riepilogo sessione conclusa">
+          <dl class="facts">
+            <div class="fact">
+              <dt>Avvio</dt>
+              <dd>{{ instant(current.startedAtUtc) }}</dd>
+            </div>
+            <div class="fact">
+              <dt>Fine</dt>
+              <dd>{{ instant(current.endedAtUtc) }}</dd>
+            </div>
+            <div class="fact">
+              <dt>Partecipanti</dt>
+              <dd>{{ participants().length }}</dd>
+            </div>
+          </dl>
+        </section>
+      }
 
-      <!-- Gli alunni non sono una griglia di righe: hanno una pagina propria con le card, dove il
-           docente vede la classe in un colpo d'occhio e agisce sul singolo (§14.1, §14.3). La regia
-           comanda la classe e qui conserva solo il numero degli alunni letti — è quello che decide
-           se i comandi di classe hanno un destinatario — e il collegamento alla pagina. -->
-      <section class="participants" aria-label="Partecipanti">
-        <h2>Partecipanti</h2>
-        <p class="count" role="status">
-          @if (participants().length === 0) {
-            Nessun alunno è ancora entrato: quando entreranno si vedranno nella loro pagina, con la
-            presenza, lo stato e il lavoro di ogni banco.
-          } @else {
-            {{ participants().length }} {{ participants().length === 1 ? 'alunno' : 'alunni' }}
-            {{ participants().length === 1 ? 'entrato' : 'entrati' }}.
-          }
+      @if (busy() || notice() !== '') {
+        <p class="status-feedback" role="status">
+          {{ busy() ? 'Comando in corso…' : notice() }}
         </p>
-        <a
-          hlmBtn
-          type="button"
-          variant="outline"
-          size="sm"
-          [routerLink]="['/sessions', sessionId(), 'participants']"
-          [attr.aria-label]="'Apri i partecipanti della sessione: ' + title()"
-        >
-          <ng-icon name="lucideUsers" aria-hidden="true" />
-          Apri i partecipanti
-        </a>
+      }
+
+      <!-- 2. ESERCIZI DELLA LEZIONE: sequenza visibile direttamente, 1 clic per avviare -->
+      @if (current.status !== 'Ended') {
+        <section class="exercises-section" aria-label="Esercizi della lezione">
+          <div class="section-head">
+            <div>
+              <h2>Esercizi della lezione</h2>
+              <p class="section-sub">
+                Scegli un esercizio per farlo partire subito sui PC della classe.
+              </p>
+            </div>
+            @if (current.status === 'Active' || current.status === 'Paused') {
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                variant="ghost"
+                [attr.aria-expanded]="advancedOpen()"
+                (click)="toggleAdvanced()"
+              >
+                <ng-icon name="lucideSlidersHorizontal" aria-hidden="true" />
+                Comandi avanzati
+                <ng-icon
+                  [name]="advancedOpen() ? 'lucideChevronUp' : 'lucideChevronDown'"
+                  aria-hidden="true"
+                />
+              </button>
+            }
+          </div>
+
+          @if (activityDisabledReason(); as reason) {
+            <p id="activity-disabled-reason" class="activity-reason" role="status">
+              {{ reason }}
+            </p>
+          }
+
+          @if (hasLockedAssignedWork()) {
+            <div class="unlock-callout">
+              <p>L’esercizio è assegnato ma i bambini hanno ancora i controlli bloccati.</p>
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                [disabled]="busy() || !canEnableClass()"
+                (click)="enableClass()"
+              >
+                <ng-icon name="lucideCircleCheck" aria-hidden="true" />
+                Permetti di lavorare
+              </button>
+            </div>
+          }
+
+          @if (boxes().length === 0) {
+            <p class="empty-boxes">
+              La lezione non ha ancora esercizi nella sequenza: aggiungili dalla pagina della
+              lezione.
+            </p>
+          } @else {
+            <ol class="exercise-list">
+              @for (box of boxes(); track box.id) {
+                <li class="exercise-row" [class.active]="activeLessonExerciseId() === box.id">
+                  <div class="exercise-info">
+                    <span class="exercise-number">{{ box.position }}</span>
+                    <span class="exercise-title">{{ box.title }}</span>
+                    @if (activeLessonExerciseId() === box.id) {
+                      <span hlmBadge variant="default">In corso</span>
+                    }
+                  </div>
+                  @if (current.status !== 'Lobby') {
+                    <div class="exercise-actions">
+                      <button
+                        hlmBtn
+                        type="button"
+                        size="sm"
+                        [variant]="activeLessonExerciseId() === box.id ? 'outline' : 'default'"
+                        [disabled]="busy() || !canAssignClass()"
+                        [attr.aria-describedby]="
+                          busy() || !canAssignClass() ? 'activity-disabled-reason' : null
+                        "
+                        [attr.aria-label]="'Avvia esercizio: ' + box.title"
+                        (click)="launchExercise(box.id)"
+                      >
+                        <ng-icon name="lucidePlay" aria-hidden="true" />
+                        Avvia esercizio
+                      </button>
+                      <button
+                        hlmBtn
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        [disabled]="busy() || !canAssignClass()"
+                        [attr.aria-describedby]="
+                          busy() || !canAssignClass() ? 'activity-disabled-reason' : null
+                        "
+                        [attr.aria-label]="'Solo assegna bloccato: ' + box.title"
+                        (click)="assignLocked(box.id)"
+                      >
+                        Solo assegna
+                      </button>
+                    </div>
+                  }
+                </li>
+              }
+            </ol>
+          }
+
+          @if (advancedOpen()) {
+            <div class="advanced-panel" aria-label="Comandi avanzati di classe">
+              <p class="advanced-hint">
+                Usa questi comandi solo se vuoi abilitare, avviare o riavviare i programmi di tutta
+                la classe dalla cattedra.
+              </p>
+              <div class="advanced-buttons">
+                <button
+                  hlmBtn
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  [disabled]="busy() || !canEnableClass()"
+                  (click)="enableClass()"
+                >
+                  <ng-icon name="lucideCircleCheck" aria-hidden="true" />
+                  Permetti di lavorare
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  [disabled]="busy() || !canRunClass()"
+                  (click)="runClass()"
+                >
+                  <ng-icon name="lucideRocket" aria-hidden="true" />
+                  Esegui i programmi di tutti
+                </button>
+                <button
+                  hlmBtn
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  [disabled]="busy() || !canRunClass()"
+                  (click)="restartClass()"
+                >
+                  <ng-icon name="lucideRotateCcw" aria-hidden="true" />
+                  Riavvia la classe
+                </button>
+              </div>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- 3. CLASSE DAL VIVO: le card dei bambini direttamente nella schermata di regia -->
+      <section class="class-section" aria-label="Classe">
+        <div class="section-head">
+          <div class="class-heading">
+            <h2>Classe</h2>
+            @if (current.status === 'Ended') {
+              <span hlmBadge variant="secondary">
+                {{ admittedCount() === 1 ? '1 partecipante' : admittedCount() + ' partecipanti' }}
+              </span>
+            } @else {
+              <span hlmBadge variant="secondary">{{ admittedCount() }} collegati</span>
+              @if (pausedCount() > 0) {
+                <span hlmBadge variant="outline">{{ pausedCount() }} in pausa</span>
+              }
+              @if (recoveryCount() > 0) {
+                <span hlmBadge variant="destructive">{{ recoveryCount() }} da sbloccare</span>
+              }
+            }
+          </div>
+          <a
+            hlmBtn
+            type="button"
+            variant="ghost"
+            size="sm"
+            [routerLink]="['/sessions', sessionId(), 'participants']"
+            [attr.aria-label]="'Apri la vista a schermo intero dei partecipanti: ' + title()"
+          >
+            <ng-icon name="lucideUsers" aria-hidden="true" />
+            Vista solo classe
+          </a>
+        </div>
+
+        @if (participants().length === 0) {
+          <app-empty-state
+            [title]="
+              current.status === 'Lobby'
+                ? 'Apri l’aula per far collegare i bambini con il codice.'
+                : 'Nessun bambino è ancora entrato: appena inseriscono il codice compariranno qui.'
+            "
+          />
+        } @else {
+          <ul class="cards" aria-label="Partecipanti della sessione">
+            @for (participant of participants(); track participant.participantId) {
+              <li>
+                <app-participant-card
+                  [participant]="participant"
+                  [actions]="actionsFor(participant)"
+                  [isSelected]="isOpen(participant)"
+                  [detail]="isOpen(participant) ? detail() : null"
+                  [preview]="isOpen(participant) ? preview() : null"
+                  [previewLines]="isOpen(participant) ? previewLines() : []"
+                  [previewProblem]="isOpen(participant) ? previewProblem() : ''"
+                  [busy]="busy()"
+                  (action)="runParticipantAction($event)"
+                  (rename)="renameParticipant($event)"
+                />
+              </li>
+            }
+          </ul>
+        }
       </section>
     }
   </section>

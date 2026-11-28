@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { NgIcon } from '@ng-icons/core';
 import { disabled, form, FormField, FormRoot, validate } from '@angular/forms/signals';
+import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
@@ -22,7 +23,12 @@ import {
   SessionParticipantDetail,
   SessionParticipantOverview,
 } from '@core/api';
-import { formatInstant, presenceLabel } from './session-format';
+import {
+  formatInstant,
+  participantStatusLabel,
+  presenceLabel,
+  runtimeStatusLabel,
+} from './session-format';
 import type { PreviewLine } from './preview-lines';
 
 /** Limite del testo scritto dal docente: lo stesso che il dominio applica alla scrittura. */
@@ -61,6 +67,7 @@ function graphemeCount(text: string): number {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgIcon,
+    HlmBadgeImports,
     HlmCardImports,
     HlmButtonImports,
     HlmFieldImports,
@@ -158,50 +165,90 @@ export class ParticipantCard {
   protected readonly presence = presenceLabel;
   protected readonly instant = formatInstant;
 
-  /** Postazione: il docente riconosce il PC del bambino, quando il server la conosce. */
-  protected readonly stationLabel = computed(() =>
-    this.participant().stationId === null
-      ? 'postazione non assegnata'
-      : `postazione ${this.participant().stationId}`,
+  /** Menu «Altre azioni» della card: tiene fuori dalla vista quotidiana le azioni rare o distruttive. */
+  protected readonly moreOpen = signal(false);
+
+  /** Azioni principali visibili subito nella card (es. Guarda + Pausa/Riprendi/Sblocca). */
+  protected readonly primaryActions = computed(() =>
+    this.actions().filter((action) => action.placement !== 'secondary'),
   );
 
-  /** Lavoro corrente dell'alunno, in una riga leggibile. */
-  protected readonly workLabel = computed(() => {
-    const participant = this.participant();
-    if (participant.attemptId === null) {
-      return 'Nessun esercizio assegnato';
+  /** Azioni secondarie raccolte nel menu «Altre azioni», ognuna con etichetta leggibile. */
+  protected readonly secondaryActions = computed(() =>
+    this.actions().filter((action) => action.placement === 'secondary'),
+  );
+
+  /** Variante visiva del badge presenza, coerente con i token semantici Spartan. */
+  protected readonly presenceVariant = computed<'outline' | 'secondary' | 'destructive'>(() => {
+    switch (this.participant().presence) {
+      case 'Fresh':
+        return 'outline';
+      case 'Degraded':
+        return 'secondary';
+      default:
+        return 'destructive';
+    }
+  });
+
+  /** Postazione: si mostra solo quando il server la conosce, evitando rumore quando assente. */
+  protected readonly stationLabel = computed(() => {
+    const station = this.participant().stationId;
+    return station === null || station === '' ? '' : `Postazione ${station}`;
+  });
+
+  /** Stato sintetico in italiano leggibile per il colpo d'occhio del docente. */
+  protected readonly statusLabel = computed(() => participantStatusLabel(this.participant()));
+
+  /** Tono cromatico leggero dello stato dell'alunno. */
+  protected readonly statusTone = computed<
+    'working' | 'completed' | 'paused' | 'waiting' | 'alert'
+  >(() => {
+    const current = this.participant();
+    if (current.recoveryBlocked || current.observedState?.runtimeStatus === 'Failed') {
+      return 'alert';
+    }
+    if (current.admissionStatus !== 'Admitted' || current.teacherPaused) {
+      return 'paused';
+    }
+    if (current.attemptId === null || current.view === 'Waiting' || !current.interactionEnabled) {
+      return 'waiting';
+    }
+    if (current.observedState?.runtimeStatus === 'Completed') {
+      return 'completed';
+    }
+    return 'working';
+  });
+
+  /** Riga compatta sul lavoro corrente in italiano, senza gergo tecnico. */
+  protected readonly workSummary = computed(() => {
+    const current = this.participant();
+    if (current.attemptId === null) {
+      return '';
     }
 
-    const attempt = `Tentativo ${participant.attemptNumber ?? '1'}`;
-    const status = participant.attemptStatus ?? 'pronto';
-    const revision =
-      participant.projectRevision === null
-        ? 'progetto iniziale'
-        : `progetto rev. ${participant.projectRevision}`;
-
-    return `${attempt} · ${status} · ${revision}`;
+    return `Tentativo ${current.attemptNumber ?? '1'} · ${runtimeStatusLabel(current.attemptStatus ?? 'Ready')}`;
   });
 
-  /** Stato confermato dall'osservazione, dichiarato separatamente da quello desiderato. */
-  protected readonly observedLabel = computed(
-    () => this.participant().observedState?.runtimeStatus ?? 'non disponibile',
+  /** Stato confermato dall'osservazione, in italiano nel pannello di dettaglio. */
+  protected readonly observedLabel = computed(() =>
+    runtimeStatusLabel(this.participant().observedState?.runtimeStatus),
   );
 
-  /** Etichetta dello stato desiderato: cosa il server vuole per quell'alunno. */
-  protected readonly viewLabel = computed(() => {
-    const participant = this.participant();
-    const parts = [participant.view ?? '—'];
-    if (participant.interactionEnabled) parts.push('controlli attivi');
-    if (participant.teacherPaused) parts.push('in pausa');
-    if (participant.recoveryBlocked) parts.push('pausa di recupero');
-    if (participant.hasDirective) parts.push('direttiva in attesa');
-
-    return parts.join(' · ');
-  });
+  /** Etichetta breve mostrata sul pulsante primario: cambia «Guarda» in «Chiudi» quando aperto. */
+  protected buttonText(action: ParticipantCardAction): string {
+    if (action.key === 'detail' && this.isSelected()) {
+      return 'Chiudi';
+    }
+    return action.shortLabel ?? action.label;
+  }
 
   /** Etichetta accessibile del pulsante: l'azione e l'alunno, non solo l'azione. */
   protected labelFor(action: ParticipantCardAction): string {
     return `${action.label}: ${this.participant().displayName}`;
+  }
+
+  protected toggleMore(): void {
+    this.moreOpen.update((open) => !open);
   }
 
   /** Bozza del messaggio del docente: la form la possiede, il server decide se la accetta. */
@@ -282,6 +329,7 @@ export class ParticipantCard {
 
   /** Esegue l'azione sulla pagina, che sa come inviarla al server. */
   protected run(key: string): void {
+    this.moreOpen.set(false);
     if (key === 'rename') {
       this.nameModel.set({ name: this.participant().displayName });
       this.nameForm().reset();
@@ -297,12 +345,18 @@ export class ParticipantCard {
 export interface ParticipantCardAction {
   /** Identificativo stabile dell'azione, riconosciuto dalla pagina. */
   readonly key: string;
-  /** Etichetta del tooltip. */
+  /** Etichetta estesa usata nel menu, nel tooltip e nel nome accessibile. */
   readonly label: string;
+  /** Etichetta compatta per il pulsante visibile sulla card. */
+  readonly shortLabel?: string;
   /** Icona Lucide registrata dalla pagina. */
   readonly icon: string;
   /** true quando lo stato letto dal server ammette l'azione. */
   readonly enabled: boolean;
+  /** Posizione nella card: in primo piano o nel menu «Altre azioni». */
+  readonly placement?: 'primary' | 'secondary';
+  /** Enfasi visiva del pulsante primario (es. per sbloccare una pausa di recupero). */
+  readonly emphasis?: 'default' | 'outline';
   /** true quando l'azione chiede una conferma perché è definitiva. */
   readonly requiresConfirmation?: boolean;
   /** Testo della conferma: la pagina lo scrive, la card lo rende nel dialogo. */

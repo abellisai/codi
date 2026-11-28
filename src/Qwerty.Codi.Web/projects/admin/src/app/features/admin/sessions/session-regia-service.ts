@@ -13,6 +13,11 @@ import {
   SessionSummary,
   toApiError,
 } from '@core/api';
+import { commandLabel } from './session-format';
+
+/** Chiavi locali per ricordare le preferenze di regia del docente per una sessione. */
+const ExpectedStationsStoragePrefix = 'codi.regia.expectedStations.';
+const ActiveExerciseStoragePrefix = 'codi.regia.activeExercise.';
 
 /** Casella della sequenza di una lezione, con il titolo dell'esercizio per riconoscerla. */
 export interface LessonBox {
@@ -46,6 +51,7 @@ export class SessionRegiaService {
   /** Pagine registrate sulla sessione: la sottoscrizione resta attiva finché ne resta una. */
   private registeredPages = 0;
   private observedSessionId = '';
+  private loadedBoxesForLessonId = '';
 
   readonly sessionId = signal('');
   readonly session = signal<SessionSummary | null>(null);
@@ -74,8 +80,17 @@ export class SessionRegiaService {
   readonly preview = signal<ParticipantPreviewView | null>(null);
   readonly previewProblem = signal('');
 
-  /** Caselle della lezione, lette quando il docente apre la scelta dell'esercizio da assegnare. */
+  /** Caselle della lezione, mostrate direttamente nella regia per scegliere l'esercizio in un clic. */
   readonly boxes = signal<readonly LessonBox[]>([]);
+
+  /** Ultima casella assegnata in questa sessione: aiuta il docente a capire dov'è arrivato. */
+  readonly activeLessonExerciseId = signal<string | null>(null);
+
+  /**
+   * Postazioni attese dal docente prima di avviare gli esercizi (facoltativo, salvato localmente
+   * per sessione): finché gli alunni collegati sono meno di questo numero, la regia resta in attesa.
+   */
+  readonly expectedStations = signal<number | null>(null);
 
   constructor() {
     // Lo snapshot dell'hub aggiorna la stessa lettura del server, senza ricostruire le pagine.
@@ -138,6 +153,10 @@ export class SessionRegiaService {
       this.detail.set(null);
       this.preview.set(null);
       this.previewProblem.set('');
+      this.activeLessonExerciseId.set(readLocalString(ActiveExerciseStoragePrefix, sessionId));
+      this.loadedBoxesForLessonId = '';
+      this.boxes.set([]);
+      this.expectedStations.set(readExpectedStations(sessionId));
     }
 
     this.sessionId.set(sessionId);
@@ -158,6 +177,14 @@ export class SessionRegiaService {
       this.observedSessionId = sessionId;
       void this.realtime.observe(sessionId);
     }
+  }
+
+  /** Imposta o rimuove il numero di postazioni attese per la sessione corrente. */
+  setExpectedStations(count: number | null): void {
+    const normalized =
+      count !== null && Number.isInteger(count) && count >= 1 && count <= 50 ? count : null;
+    this.expectedStations.set(normalized);
+    writeExpectedStations(this.sessionId(), normalized);
   }
 
   /**
@@ -335,7 +362,9 @@ export class SessionRegiaService {
         ...extra,
       });
 
-      this.notice.set(`${name}: ${accepted.deliverySummary.pending} consegne registrate.`);
+      this.notice.set(
+        `${commandLabel(name)}: ${deliveryCountLabel(accepted.deliverySummary.pending)}.`,
+      );
     } catch (failure) {
       this.error.set(toApiError(failure));
     } finally {
@@ -377,9 +406,72 @@ export class SessionRegiaService {
     await this.runContentCommand('RestartExecution', { participantId: participant.participantId });
   }
 
-  /** Assegna una casella della lezione alla classe: la versione la risolve il server (§6.4). */
+  /** Assegna una casella della lezione alla classe (bloccata): la versione la risolve il server (§6.4). */
   async assign(lessonExerciseId: string): Promise<void> {
+    if (!this.canAssignClass()) return;
     await this.runContentCommand('AssignExercise', { lessonExerciseId });
+    if (this.error() === null) {
+      this.setActiveLessonExercise(lessonExerciseId);
+    }
+  }
+
+  /**
+   * Flusso rapido della regia: assegna l'esercizio scelto e subito abilita la classe a lavorare
+   * usando la revisione confermata dal server dopo l'assegnazione.
+   */
+  async assignAndEnable(lessonExerciseId: string): Promise<void> {
+    const current = this.session();
+    if (current === null || !this.canAssignClass() || this.busy() || !this.online()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.error.set(null);
+    this.notice.set('');
+
+    try {
+      const assigned = await this.api.executeCommand<CommandAccepted>(
+        'AssignExercise',
+        {
+          sessionId: current.id,
+          expectedSessionRevision: current.sessionRevision,
+          lessonExerciseId,
+        },
+        { silentSuccess: true },
+      );
+      this.setActiveLessonExercise(lessonExerciseId);
+
+      await this.refresh();
+      const updated = this.session();
+      if (this.error() !== null || updated === null) {
+        return;
+      }
+
+      if (this.canEnableClass()) {
+        const enabled = await this.api.executeCommand<CommandAccepted>('EnableActivity', {
+          sessionId: updated.id,
+          expectedSessionRevision: updated.sessionRevision,
+        });
+        this.notice.set(
+          `Esercizio avviato per la classe: ${deliveryCountLabel(enabled.deliverySummary.pending)}.`,
+        );
+        await this.refresh();
+      } else {
+        this.notice.set(
+          `Esercizio assegnato (${deliveryCountLabel(assigned.deliverySummary.pending)}): riprendi gli alunni in pausa per far lavorare tutti.`,
+        );
+      }
+    } catch (failure) {
+      this.error.set(toApiError(failure));
+      await this.refresh();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private setActiveLessonExercise(lessonExerciseId: string | null): void {
+    this.activeLessonExerciseId.set(lessonExerciseId);
+    writeLocalString(ActiveExerciseStoragePrefix, this.sessionId(), lessonExerciseId);
   }
 
   /**
@@ -395,8 +487,25 @@ export class SessionRegiaService {
   }
 
   /**
-   * Carica le caselle della lezione e i titoli degli esercizi all'apertura della scelta: il docente
-   * sceglie da un elenco noto invece di digitare un identificativo.
+   * Carica la sequenza della lezione una sola volta per lezione, così la regia mostra subito gli
+   * esercizi senza dover aprire dialoghi o rifare query a ogni comando.
+   */
+  async ensureBoxesLoaded(): Promise<void> {
+    const current = this.session();
+    if (
+      current === null ||
+      current.lessonId === '' ||
+      this.loadedBoxesForLessonId === current.lessonId
+    ) {
+      return;
+    }
+
+    await this.loadLessonBoxes(current.lessonId, false);
+  }
+
+  /**
+   * Carica le caselle della lezione e i titoli degli esercizi: il docente sceglie da un elenco
+   * noto invece di digitare un identificativo.
    */
   async prepareAssignment(): Promise<void> {
     const current = this.session();
@@ -404,29 +513,46 @@ export class SessionRegiaService {
       return;
     }
 
-    this.busy.set(true);
-    this.error.set(null);
+    await this.loadLessonBoxes(current.lessonId, true);
+  }
+
+  private async loadLessonBoxes(lessonId: string, setBusy: boolean): Promise<void> {
+    if (setBusy) {
+      this.busy.set(true);
+      this.error.set(null);
+    }
 
     try {
       const [boxes, exercises] = await Promise.all([
         this.api.executeQuery<readonly LessonExercise[]>('ListLessonExercises', {
-          lessonId: current.lessonId,
+          lessonId,
         }),
         this.api.executeQuery<readonly Exercise[]>('ListExercises', { includeArchived: false }),
       ]);
-      const titles = new Map(exercises.map((exercise) => [exercise.id, exercise.title]));
+      if (this.session()?.lessonId !== lessonId) return;
+      if (!Array.isArray(boxes) || !Array.isArray(exercises)) {
+        return;
+      }
 
+      const titles = new Map(exercises.map((exercise) => [exercise.id, exercise.title]));
       this.boxes.set(
-        boxes.map((box) => ({
-          id: box.id,
-          position: box.position,
-          title: titles.get(box.exerciseId) ?? 'Esercizio senza titolo',
-        })),
+        [...boxes]
+          .sort((a, b) => a.position - b.position)
+          .map((box) => ({
+            id: box.id,
+            position: box.position,
+            title: titles.get(box.exerciseId) ?? 'Esercizio senza titolo',
+          })),
       );
+      this.loadedBoxesForLessonId = lessonId;
     } catch (failure) {
-      this.error.set(toApiError(failure));
+      if (setBusy) {
+        this.error.set(toApiError(failure));
+      }
     } finally {
-      this.busy.set(false);
+      if (setBusy) {
+        this.busy.set(false);
+      }
     }
   }
 
@@ -522,12 +648,37 @@ export class SessionRegiaService {
     this.participants().filter((participant) => participant.admissionStatus === 'Admitted'),
   );
 
+  /** Numero di postazioni/alunni ammessi attualmente presenti nella sessione. */
+  readonly admittedCount = computed(() => this.classParticipants().length);
+
+  /** Quante postazioni mancano rispetto al numero atteso impostato dal docente. */
+  readonly missingStations = computed(() => {
+    const expected = this.expectedStations();
+    return expected === null ? 0 : Math.max(0, expected - this.admittedCount());
+  });
+
+  /** true quando almeno un alunno è entrato e tutte le eventuali postazioni attese sono collegate. */
+  readonly allStationsReady = computed(() => {
+    const expected = this.expectedStations();
+    return expected === null ? this.admittedCount() > 0 : this.admittedCount() >= expected;
+  });
+
+  /** Assegnazione alla classe: richiede sessione attiva e tutte le postazioni attese collegate. */
+  readonly canAssignClass = computed(() => this.canCommandActivity() && this.allStationsReady());
+
   /** Tutti i destinatari devono avere un esercizio assegnato e poter lavorare. */
   readonly canEnableClass = computed(
     () =>
-      this.canCommandActivity() &&
+      this.canAssignClass() &&
       this.classParticipants().length > 0 &&
       this.classParticipants().every((participant) => this.canEnable(participant)),
+  );
+
+  /** true quando almeno un alunno ha un esercizio assegnato ma ancora bloccato e abilitabile. */
+  readonly hasLockedAssignedWork = computed(
+    () =>
+      this.canEnableClass() &&
+      this.classParticipants().some((participant) => !participant.interactionEnabled),
   );
 
   /** L'esecuzione collettiva richiede anche il permesso di lavorare per tutti. */
@@ -583,4 +734,52 @@ export class SessionRegiaService {
       (participant.teacherPaused || participant.recoveryBlocked || participant.view === 'Waiting')
     );
   }
+}
+
+function deliveryCountLabel(count: number): string {
+  return count === 1 ? '1 consegna in coda' : `${count} consegne in coda`;
+}
+
+function readLocalString(prefix: string, sessionId: string): string | null {
+  if (sessionId === '') {
+    return null;
+  }
+
+  try {
+    const value = globalThis.localStorage?.getItem(`${prefix}${sessionId}`);
+    return value === null || value === undefined || value === '' ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalString(prefix: string, sessionId: string, value: string | null): void {
+  if (sessionId === '') {
+    return;
+  }
+
+  try {
+    const key = `${prefix}${sessionId}`;
+    if (value === null || value === '') {
+      globalThis.localStorage?.removeItem(key);
+    } else {
+      globalThis.localStorage?.setItem(key, value);
+    }
+  } catch {
+    // Lo storage locale è solo una comodità del browser del docente: un rifiuto non blocca la regia.
+  }
+}
+
+function readExpectedStations(sessionId: string): number | null {
+  const raw = readLocalString(ExpectedStationsStoragePrefix, sessionId);
+  if (raw === null) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 50 ? parsed : null;
+}
+
+function writeExpectedStations(sessionId: string, count: number | null): void {
+  writeLocalString(ExpectedStationsStoragePrefix, sessionId, count === null ? null : String(count));
 }

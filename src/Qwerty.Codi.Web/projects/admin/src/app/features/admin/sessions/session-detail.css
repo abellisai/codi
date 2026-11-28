@@ -1,40 +1,211 @@
-/* Stili propri della regia: il contenitore, i messaggi d'errore e il percorso arrivano dai fogli
-   globali dell'admin. Qui lo stato in evidenza, la barra dei comandi, la scelta dell'esercizio da
-   assegnare e il riepilogo degli alunni, che hanno una pagina propria con le card. */
+/* Regia semplificata: 3 blocchi leggibili in ordine naturale (Aula → Esercizi → Classe). */
 
-h2 {
-  font-size: 1.125rem;
+.regia-page,
+.lobby-form,
+.code-body,
+.stations-body,
+.stations-inline-form,
+.exercises-section,
+.class-section,
+.exercise-list,
+.advanced-panel {
+  display: flex;
+  flex-direction: column;
 }
 
-.status {
+.regia-page {
+  gap: 1.5rem;
+}
+
+.lobby-form {
+  gap: 1rem;
+}
+
+.exercises-section,
+.class-section {
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.code-body,
+.stations-body,
+.advanced-panel {
+  gap: 0.625rem;
+}
+
+.stations-inline-form,
+.exercise-list {
+  gap: 0.5rem;
+}
+
+.offline-banner,
+.recovery-banner,
+.activity-reason {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  font-size: 0.875rem;
+}
+
+.recovery-banner {
+  background: color-mix(in oklch, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+.header-controls,
+.lobby-actions,
+.code-row,
+.stations-inline-actions,
+.facts,
+.exercise-actions,
+.advanced-buttons,
+.class-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 1rem 2rem;
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-  border-left: 4px solid var(--primary);
-  background: var(--muted);
+  align-items: center;
+  gap: 0.5rem;
 }
 
-.status-line {
+.code-top,
+.stations-top,
+.section-head,
+.unlock-callout,
+.exercise-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.lobby-card {
+  max-width: 36rem;
+}
+
+.stations-field {
+  max-width: 18rem;
+}
+
+.classroom-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.bar-card {
+  padding-block: 1rem;
+}
+
+.eyebrow,
+.hint,
+.stations-status,
+.status-feedback,
+.section-sub,
+.activity-reason,
+.empty-boxes,
+.advanced-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.eyebrow {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.hint,
+.advanced-hint {
+  font-size: 0.8125rem;
+}
+
+.join-code-value {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace;
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+}
+
+.stations-card.ready {
+  border-color: color-mix(in oklch, #16a34a 45%, var(--border));
+}
+
+.stations-count {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
   margin: 0;
-}
-
-.status-caption {
   color: var(--muted-foreground);
 }
 
-.status-value {
-  font-size: 1.25rem;
+.stations-count strong {
+  font-size: 1.875rem;
+  line-height: 1;
+  color: var(--foreground);
+}
+
+.progress-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--primary);
+  transition: width 200ms ease;
+}
+
+.progress-fill.complete {
+  background: #16a34a;
+}
+
+.stations-status.complete {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.stations-inline-form {
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+}
+
+.ended-summary,
+.unlock-callout,
+.advanced-panel {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+
+.unlock-callout {
+  border: 1px solid var(--border);
+}
+
+.unlock-callout p {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.advanced-panel {
+  border: 1px dashed var(--border);
 }
 
 .facts {
-  display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem 2rem;
   margin: 0;
 }
@@ -54,87 +225,53 @@ h2 {
   font-weight: 600;
 }
 
-/* Codice di ingresso (§9.4): riga propria dentro lo stato, con cifre grandi e spaziate, perché il
-   docente lo legge a distanza e lo detta alla classe. */
-.join-code {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem 1rem;
-  padding-top: 0.5rem;
-  border-top: 1px dashed var(--border);
-}
-
-.join-code-caption {
-  margin: 0;
-  color: var(--muted-foreground);
-}
-
-.join-code-value {
-  margin: 0;
-  font-family: ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace;
-  font-size: 2rem;
-  font-weight: 700;
-  letter-spacing: 0.35em;
-}
-
-.join-code-hint {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--muted-foreground);
-}
-
-.commands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1rem 0;
-}
-
-.busy {
-  min-height: 1.25rem;
-  color: var(--muted-foreground);
-}
-
-.participants {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-
-.participants p {
-  color: var(--muted-foreground);
-}
-
-/* Il riepilogo degli alunni: la regia li conta, la pagina dei partecipanti li mostra. */
-.count {
-  margin: 0 0 0.75rem;
-  color: var(--muted-foreground);
-}
-
-.content {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-
-/* La scelta dell'esercizio da assegnare: l'elenco delle caselle della lezione, con il titolo
-   dell'esercizio e il pulsante «Assegna» per ognuna. */
-.boxes {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.exercise-list,
+.cards {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.boxes li {
+.exercise-row {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.exercise-row.active {
+  border-color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 5%, var(--card));
+}
+
+.exercise-info {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
+  gap: 0.75rem;
+}
+
+.exercise-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.exercise-title {
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.cards li {
+  display: flex;
 }

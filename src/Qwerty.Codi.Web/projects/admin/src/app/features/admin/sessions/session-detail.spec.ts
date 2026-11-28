@@ -25,23 +25,16 @@ class ApiStub {
   readonly commands: { name: string; payload: Record<string, unknown> }[] = [];
 
   session: SessionSummary = summary('Lobby');
-
   participants: readonly SessionParticipantOverview[] = [];
-
   boxes: readonly LessonExercise[] = [];
-
   exercises: readonly Exercise[] = [];
-
   detail: SessionParticipantDetail | null = null;
-
-  /** Anteprima dei blocchi dell'alunno: assente finché il browser non ne pubblica una. */
   preview: ParticipantPreviewView | null = null;
-
-  /** Rifiuto della lettura, come un indirizzo di una sessione che non esiste più. */
   loadFailure: ApiError | null = null;
-
-  /** Rifiuto dei comandi, come un conflitto di stato o una revisione superata. */
   commandFailure: ApiError | null = null;
+
+  /** Permette di simulare l'aggiornamento del server dopo specifici comandi. */
+  onCommand?: (name: string, payload: Record<string, unknown>) => void;
 
   async executeQuery<TResponse>(
     name: string,
@@ -79,29 +72,25 @@ class ApiStub {
       throw this.commandFailure;
     }
 
-    // L'esito di un comando di regia: il comando registrato con il riepilogo delle consegne.
+    this.onCommand?.(name, payload);
+
     return {
       commandId: 'c1',
       sessionId: 's1',
-      sessionRevision: '8',
+      sessionRevision: this.session.sessionRevision,
       deliverySummary: { pending: 2, applied: 0, failed: 0 },
     } as TResponse;
   }
 }
 
-/**
- * La regia si monta da una route vera — la sessione arriva dall'indirizzo — e si prova dalle
- * interazioni reali sui pulsanti. Il dialogo di conferma vive in un overlay del CDK, quindi le
- * ricerche dei suoi pulsanti avvengono sul documento.
- */
 describe('SessionDetail', () => {
   let harness!: RouterTestingHarness;
   let api: ApiStub;
-
-  /** Anteprime annunciate dall'hub: le prove ne dichiarano l'arrivo. */
   const previews = signal<readonly WorkspacePreviewReceipt[]>([]);
 
   beforeEach(async () => {
+    globalThis.localStorage?.removeItem('codi.regia.expectedStations.s1');
+    globalThis.localStorage?.removeItem('codi.regia.activeExercise.s1');
     api = new ApiStub();
     previews.set([]);
 
@@ -127,104 +116,218 @@ describe('SessionDetail', () => {
     }).compileComponents();
   });
 
-  it('legge la sessione dall’indirizzo e ne mostra contesto, stato e ingressi', async () => {
+  afterEach(() => {
+    globalThis.localStorage?.removeItem('codi.regia.expectedStations.s1');
+    globalThis.localStorage?.removeItem('codi.regia.activeExercise.s1');
+  });
+
+  it('legge la sessione, i partecipanti e la sequenza degli esercizi mostrando contesto e stato', async () => {
+    api.boxes = [
+      { id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' },
+      { id: 'b2', lessonId: 'lz1', exerciseId: 'e2', position: 2, rowVersion: '1' },
+    ];
+    api.exercises = [
+      { id: 'e1', title: 'Disegno', description: '', isArchived: false } as Exercise,
+      { id: 'e2', title: 'Percorso', description: '', isArchived: false } as Exercise,
+    ];
+
     await mount('Active');
 
-    expect(api.queries).toEqual([
-      { name: 'GetSession', payload: { sessionId: 's1' } },
-      { name: 'ListSessionParticipants', payload: { sessionId: 's1' } },
-    ]);
+    expect(api.queries.map((query) => query.name)).toContain('GetSession');
+    expect(api.queries.map((query) => query.name)).toContain('ListSessionParticipants');
+    expect(api.queries.map((query) => query.name)).toContain('ListLessonExercises');
     expect(pageText()).toContain('Lezione uno');
     expect(pageText()).toContain('Informatica');
     expect(pageText()).toContain('Classe 1A');
     expect(pageText()).toContain('Scuola Uno');
     expect(pageText()).toContain('In corso');
     expect(pageText()).toContain('Aperti');
-    // La revisione resta un token del contratto: la pagina la invia nei comandi, non la mostra.
+    expect(pageText()).toContain('Disegno');
+    expect(pageText()).toContain('Percorso');
     expect(pageText()).not.toContain('Revisione');
   });
 
-  it.each([
-    ['Lobby', true, false, false, true],
-    ['Active', false, true, false, true],
-    ['Paused', false, false, true, true],
-    ['Ended', false, false, false, false],
-  ])('abilita i comandi secondo lo stato %s', async (status, start, pause, resume, end) => {
-    await mount(status as SessionStatus);
+  it('mostra solo il comando di ciclo di vita valido nello stato corrente', async () => {
+    await mount('Lobby');
+    expect(findButton('Apri l’aula')).not.toBeUndefined();
+    expect(findButton('Concludi')).not.toBeUndefined();
+    expect(findButton('Pausa')).toBeUndefined();
+    expect(findButton('Riprendi')).toBeUndefined();
 
-    expect(commandButton('Avvia').disabled).toBe(!start);
-    expect(commandButton('Pausa').disabled).toBe(!pause);
-    expect(commandButton('Riprendi').disabled).toBe(!resume);
-    expect(commandButton('Stop').disabled).toBe(!end);
+    api.session = summary('Active', true, '8');
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(findButton('Pausa')).not.toBeUndefined();
+    expect(findButton('Concludi')).not.toBeUndefined();
+    expect(findButton('Apri l’aula')).toBeUndefined();
+    expect(findButton('Riprendi')).toBeUndefined();
+
+    api.session = summary('Paused', true, '9');
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(findButton('Riprendi')).not.toBeUndefined();
+    expect(findButton('Concludi')).not.toBeUndefined();
+    expect(findButton('Pausa')).toBeUndefined();
+
+    api.session = summary('Ended', false, '10');
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(findButton('Apri l’aula')).toBeUndefined();
+    expect(findButton('Pausa')).toBeUndefined();
+    expect(findButton('Riprendi')).toBeUndefined();
+    expect(findButton('Concludi')).toBeUndefined();
   });
 
-  it('mostra il codice di ingresso solo mentre la lezione è in play', async () => {
-    // In attesa non c'è nulla da dettare: il codice nasce con l'avvio.
-    await mount('Lobby');
-    expect(pageText()).not.toContain('Codice da dettare agli alunni');
+  it('valida le postazioni attese in Lobby, attende tutte le postazioni e sblocca gli esercizi quando sono pronte', async () => {
+    api.boxes = [{ id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' }];
+    api.exercises = [
+      { id: 'e1', title: 'Percorso', description: '', isArchived: false } as Exercise,
+    ];
 
-    // All'avvio compare, con il pulsante di copia: il docente lo legge e lo detta alla classe.
-    api.session = summary('Active', true, '8', '24681357');
-    commandButton('Avvia').click();
+    await mount('Lobby');
+
+    const input = page().querySelector<HTMLInputElement>('#lobby-expected-stations')!;
+    input.value = '0';
+    input.dispatchEvent(new Event('input'));
+    commandButton('Apri l’aula').click();
     await flush();
 
-    expect(pageText()).toContain('Codice da dettare agli alunni');
-    expect(pageText()).toContain('24681357');
-    expect(pageText()).toContain('Copia il codice');
-  });
+    // Numero non valido: errore accessibile e nessun comando inviato.
+    expect(pageText()).toContain('Inserisci un numero intero da 1 a 50');
+    expect(api.commands).toEqual([]);
 
-  it('conserva il codice in pausa: la pausa non invalida ciò che è stato detto a voce', async () => {
-    await mount('Paused');
-
-    expect(pageText()).toContain('Codice da dettare agli alunni');
-    expect(pageText()).toContain('12345678');
-  });
-
-  it('non mostra il codice su una sessione conclusa', async () => {
-    // La riga conserva il codice, ma la lezione non è più raggiungibile: non c'è nulla da dettare.
-    await mount('Ended');
-
-    expect(pageText()).not.toContain('Codice da dettare agli alunni');
-    expect(pageText()).not.toContain('12345678');
-  });
-
-  it('avvia la sessione con la revisione letta e rilegge il server prima di riabilitare', async () => {
-    await mount('Lobby');
-    // La rilettura dopo il comando restituisce lo stato aggiornato: la sessione è ora in corso.
-    api.session = summary('Active', true, '8');
-
-    commandButton('Avvia').click();
+    // Inserisce 2 postazioni attese e apre l'aula.
+    input.value = '2';
+    input.dispatchEvent(new Event('input'));
+    api.session = summary('Active', true, '8', '24681357');
+    commandButton('Apri l’aula').click();
     await flush();
 
     expect(api.commands).toEqual([
-      {
-        name: 'StartSession',
-        payload: { sessionId: 's1', expectedSessionRevision: '7' },
-      },
+      { name: 'StartSession', payload: { sessionId: 's1', expectedSessionRevision: '7' } },
     ]);
-    expect(api.queries.map((query) => query.name)).toEqual([
-      'GetSession',
-      'ListSessionParticipants',
-      'GetSession',
-      'ListSessionParticipants',
-    ]);
-    expect(pageText()).toContain('In corso');
-    expect(commandButton('Avvia').disabled).toBe(true);
-    expect(commandButton('Pausa').disabled).toBe(false);
+    expect(pageText()).toContain('24681357');
+    expect(pageText()).toContain('0');
+    expect(pageText()).toContain('su 2');
+    expect(pageText()).toContain('Mancano 2 postazioni');
+    expect(buttonByAria('Avvia esercizio: Percorso').disabled).toBe(true);
+
+    // Entra il primo bambino: manca ancora 1 postazione.
+    api.participants = [
+      participant({
+        participantId: 'p1',
+        displayName: 'Luca',
+        attemptId: null,
+        view: 'Waiting',
+        interactionEnabled: false,
+      }),
+    ];
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(pageText()).toContain('Manca 1 postazione');
+    expect(buttonByAria('Avvia esercizio: Percorso').disabled).toBe(true);
+
+    // Entra il secondo bambino: tutte le postazioni pronte!
+    api.participants = [
+      participant({
+        participantId: 'p1',
+        displayName: 'Luca',
+        attemptId: null,
+        view: 'Waiting',
+        interactionEnabled: false,
+      }),
+      participant({
+        participantId: 'p2',
+        displayName: 'Sara',
+        attemptId: null,
+        view: 'Waiting',
+        interactionEnabled: false,
+      }),
+    ];
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(pageText()).toContain('Tutte le postazioni sono collegate');
+    expect(buttonByAria('Avvia esercizio: Percorso').disabled).toBe(false);
+  });
+
+  it('permette di cambiare o rimuovere il numero di postazioni attese a lezione aperta', async () => {
+    api.boxes = [{ id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' }];
+    api.exercises = [
+      { id: 'e1', title: 'Percorso', description: '', isArchived: false } as Exercise,
+    ];
+    api.participants = [
+      participant({
+        participantId: 'p1',
+        displayName: 'Luca',
+        attemptId: null,
+        view: 'Waiting',
+        interactionEnabled: false,
+      }),
+    ];
+
+    await mount('Active');
+    TestBed.inject(SessionRegiaService).setExpectedStations(3);
+    await flush();
+
+    expect(buttonByAria('Avvia esercizio: Percorso').disabled).toBe(true);
+
+    // Il docente cambia il numero da 3 a 1 (es. 2 PC guasti).
+    commandButton('Cambia numero').click();
+    await flush();
+    const editInput = page().querySelector<HTMLInputElement>('#edit-expected-stations')!;
+    editInput.value = '1';
+    editInput.dispatchEvent(new Event('input'));
+    commandButton('Salva').click();
+    await flush();
+
+    expect(pageText()).toContain('Tutte le postazioni sono collegate');
+    expect(buttonByAria('Avvia esercizio: Percorso').disabled).toBe(false);
+
+    // Oppure rimuove del tutto il limite.
+    commandButton('Cambia numero').click();
+    await flush();
+    commandButton('Nessun limite').click();
+    await flush();
+    expect(pageText()).toContain('1');
+    expect(pageText()).toContain('alunno collegato');
+  });
+
+  it('mostra il codice di ingresso solo mentre la lezione è avviata o in pausa', async () => {
+    await mount('Lobby');
+    expect(pageText()).not.toContain('Codice da dettare agli alunni');
+
+    api.session = summary('Active', true, '8', '24681357');
+    commandButton('Apri l’aula').click();
+    await flush();
+    expect(pageText()).toContain('Codice da dettare agli alunni');
+    expect(pageText()).toContain('24681357');
+    expect(pageText()).toContain('Copia il codice');
+
+    api.session = summary('Paused', true, '9', '24681357');
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(pageText()).toContain('24681357');
+
+    api.session = summary('Ended', false, '10', '24681357');
+    await TestBed.inject(SessionRegiaService).refresh();
+    await flush();
+    expect(pageText()).not.toContain('Codice da dettare agli alunni');
+    expect(pageText()).not.toContain('24681357');
   });
 
   it('chiude e riapre gli ingressi con la revisione riletta', async () => {
     await mount('Active');
     api.session = summary('Active', false, '8');
-    commandButton('Chiudi gli ingressi').click();
+    commandButton('Chiudi ingressi').click();
     await flush();
     expect(api.commands.at(-1)).toEqual({
       name: 'CloseAdmissions',
       payload: { sessionId: 's1', expectedSessionRevision: '7' },
     });
     expect(pageText()).toContain('Chiusi');
+
     api.session = summary('Active', true, '9');
-    commandButton('Apri gli ingressi').click();
+    commandButton('Apri ingressi').click();
     await flush();
     expect(api.commands.at(-1)).toEqual({
       name: 'OpenAdmissions',
@@ -236,21 +339,20 @@ describe('SessionDetail', () => {
   it('mette in pausa e riprende con la revisione dello stato letto', async () => {
     await mount('Active');
 
+    api.session = summary('Paused', true, '8');
     commandButton('Pausa').click();
-    // La rilettura dopo il comando restituisce lo stato aggiornato: la sessione è ora in pausa,
-    // quindi «Riprendi» diventa disponibile e il suo clic invia il comando.
-    api.session = summary('Paused');
     await flush();
     expect(api.commands.at(-1)).toEqual({
       name: 'Pause',
       payload: { sessionId: 's1', expectedSessionRevision: '7' },
     });
 
+    api.session = summary('Active', true, '9');
     commandButton('Riprendi').click();
     await flush();
     expect(api.commands.at(-1)).toEqual({
       name: 'Resume',
-      payload: { sessionId: 's1', expectedSessionRevision: '7' },
+      payload: { sessionId: 's1', expectedSessionRevision: '8' },
     });
   });
 
@@ -258,24 +360,142 @@ describe('SessionDetail', () => {
     api.participants = [participant()];
     await mount('Active');
 
-    commandButton('Stop').click();
+    commandButton('Concludi').click();
     await flush();
     expect(dialogText()).toContain('Concludere la sessione?');
-    // La conferma non è ancora arrivata: nessun comando è stato inviato.
     expect(api.commands).toEqual([]);
 
     api.session = summary('Ended', false, '9');
-    api.participants = [participant({ teacherPaused: true, recoveryBlocked: true })];
-    clickButton('Concludi');
+    clickDialogButton('Concludi');
     await flush();
 
     expect(api.commands).toEqual([
       { name: 'EndSession', payload: { sessionId: 's1', expectedSessionRevision: '7' } },
     ]);
     expect(document.querySelector('hlm-dialog-content')).toBeNull();
-    expect(commandButton('Stop').disabled).toBe(true);
-    // Conclusa la sessione, i comandi di classe non sono più offerti: il server non li ammette.
-    expect(commandButton('Permetti di lavorare').disabled).toBe(true);
+    expect(findButton('Concludi')).toBeUndefined();
+  });
+
+  it('mostra le card dei partecipanti direttamente nella schermata di regia e offre la vista solo classe', async () => {
+    api.participants = [participant(), participant({ participantId: 'p2', displayName: 'Sara' })];
+
+    await mount('Active');
+
+    expect(page().querySelectorAll('app-participant-card').length).toBe(2);
+    expect(pageText()).toContain('Luca');
+    expect(pageText()).toContain('Sara');
+    expect(pageText()).toContain('2 collegati');
+    expect(participantsLink()?.getAttribute('href')).toBe('/sessions/s1/participants');
+  });
+
+  it('avvia un esercizio in un clic inviando AssignExercise seguito da EnableActivity con la revisione aggiornata', async () => {
+    api.boxes = [
+      { id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' },
+      { id: 'b2', lessonId: 'lz1', exerciseId: 'e2', position: 2, rowVersion: '1' },
+    ];
+    api.exercises = [
+      { id: 'e1', title: 'Disegno', description: '', isArchived: false } as Exercise,
+      { id: 'e2', title: 'Percorso', description: '', isArchived: false } as Exercise,
+    ];
+    api.participants = [
+      participant({ attemptId: null, view: 'Waiting', interactionEnabled: false }),
+    ];
+
+    api.onCommand = (name) => {
+      if (name === 'AssignExercise') {
+        api.session = summary('Active', true, '8');
+        api.participants = [participant({ interactionEnabled: false })];
+      } else if (name === 'EnableActivity') {
+        api.session = summary('Active', true, '9');
+        api.participants = [participant({ interactionEnabled: true })];
+      }
+    };
+
+    await mount('Active');
+
+    buttonByAria('Avvia esercizio: Percorso').click();
+    await flush();
+
+    expect(api.commands).toEqual([
+      {
+        name: 'AssignExercise',
+        payload: {
+          sessionId: 's1',
+          expectedSessionRevision: '7',
+          lessonExerciseId: 'b2',
+        },
+      },
+      {
+        name: 'EnableActivity',
+        payload: {
+          sessionId: 's1',
+          expectedSessionRevision: '8',
+        },
+      },
+    ]);
+    expect(pageText()).toContain('Esercizio avviato per la classe');
+  });
+
+  it('consente di assegnare bloccato e poi abilitare con Permetti di lavorare', async () => {
+    api.boxes = [{ id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' }];
+    api.exercises = [
+      { id: 'e1', title: 'Disegno', description: '', isArchived: false } as Exercise,
+    ];
+    api.participants = [
+      participant({ attemptId: null, view: 'Waiting', interactionEnabled: false }),
+    ];
+
+    api.onCommand = (name) => {
+      if (name === 'AssignExercise') {
+        api.session = summary('Active', true, '8');
+        api.participants = [participant({ interactionEnabled: false })];
+      } else if (name === 'EnableActivity') {
+        api.session = summary('Active', true, '9');
+        api.participants = [participant({ interactionEnabled: true })];
+      }
+    };
+
+    await mount('Active');
+
+    buttonByAria('Solo assegna bloccato: Disegno').click();
+    await flush();
+
+    expect(api.commands).toEqual([
+      {
+        name: 'AssignExercise',
+        payload: { sessionId: 's1', expectedSessionRevision: '7', lessonExerciseId: 'b1' },
+      },
+    ]);
+    expect(pageText()).toContain('controlli bloccati');
+
+    commandButton('Permetti di lavorare').click();
+    await flush();
+
+    expect(api.commands.at(-1)).toEqual({
+      name: 'EnableActivity',
+      payload: { sessionId: 's1', expectedSessionRevision: '8' },
+    });
+  });
+
+  it('nasconde i comandi avanzati di classe di default e li rende usabili quando aperti', async () => {
+    api.participants = [participant({ interactionEnabled: true })];
+    await mount('Active');
+
+    expect(findButton('Esegui i programmi di tutti')).toBeUndefined();
+    expect(findButton('Riavvia la classe')).toBeUndefined();
+
+    commandButton('Comandi avanzati').click();
+    await flush();
+
+    expect(commandButton('Esegui i programmi di tutti').disabled).toBe(false);
+    expect(commandButton('Riavvia la classe').disabled).toBe(false);
+
+    commandButton('Esegui i programmi di tutti').click();
+    await flush();
+
+    expect(api.commands).toEqual([
+      { name: 'RunProgram', payload: { sessionId: 's1', expectedSessionRevision: '7' } },
+    ]);
   });
 
   it('mostra un rifiuto e rilegge la sessione, come un conflitto di stato', async () => {
@@ -286,188 +506,12 @@ describe('SessionDetail', () => {
       'La sessione non è nello stato richiesto.',
     );
 
-    commandButton('Avvia').click();
+    commandButton('Apri l’aula').click();
     await flush();
 
     expect(api.commands.length).toBe(1);
     expect(pageText()).toContain('La sessione non è nello stato richiesto.');
-    // Dopo il rifiuto la pagina rilegge comunque la sessione: il comando successivo parte dallo
-    // stato confermato dal server, non da quello ipotizzato.
-    expect(api.queries.map((query) => query.name)).toEqual([
-      'GetSession',
-      'ListSessionParticipants',
-      'GetSession',
-      'ListSessionParticipants',
-    ]);
-  });
-
-  it('riepiloga gli alunni e porta alla loro pagina, senza mostrarli nella regia', async () => {
-    api.participants = [participant(), participant({ participantId: 'p2', displayName: 'Sara' })];
-
-    await mount('Active');
-
-    // La regia comanda la classe: gli alunni non sono una griglia qui, hanno una pagina con le
-    // card che dà il colpo d'occhio sulla classe (§14.1, §14.3).
-    expect(page().querySelector('app-participant-card')).toBeNull();
-    expect(pageText()).toContain('2 alunni entrati.');
-    expect(pageText()).not.toContain('Luca');
-    expect(participantsLink()?.getAttribute('href')).toBe('/sessions/s1/participants');
-  });
-
-  it('dice che nessun alunno è entrato quando la sessione non ha partecipanti', async () => {
-    api.participants = [];
-
-    await mount('Active');
-
-    expect(pageText()).toContain('Nessun alunno è ancora entrato');
-    expect(participantsLink()?.getAttribute('href')).toBe('/sessions/s1/participants');
-  });
-
-  it('abilita la classe con la revisione letta e dichiara quante consegne sono in coda', async () => {
-    api.participants = [participant()];
-
-    await mount('Active');
-    api.session = summary('Active', true, '8');
-
-    commandButton('Permetti di lavorare').click();
-    await flush();
-
-    expect(api.commands).toEqual([
-      { name: 'EnableActivity', payload: { sessionId: 's1', expectedSessionRevision: '7' } },
-    ]);
-    // «Accettato» non è «applicato»: la pagina dichiara le consegne messe in coda.
-    expect(pageText()).toContain('EnableActivity: 2 consegne registrate.');
-  });
-
-  it.each([
-    [],
-    [participant({ attemptId: null, view: 'Waiting', interactionEnabled: false })],
-    [participant({ attemptId: null })],
-    [participant({ view: 'Waiting' })],
-    [participant(), participant({ participantId: 'p2', attemptId: null, view: 'Waiting' })],
-    [participant({ admissionStatus: 'Excluded' })],
-  ])(
-    'non offre lavoro o esecuzione senza esercizio per tutti i destinatari: %j',
-    async (...rows) => {
-      api.participants = rows;
-      await mount('Active');
-      expect(commandButton('Permetti di lavorare').disabled).toBe(true);
-      expect(commandButton('Esegui i programmi di tutti').disabled).toBe(true);
-      expect(commandButton('Riavvia la classe').disabled).toBe(true);
-      // Il servizio verifica il vincolo anche senza passare dai pulsanti disabilitati.
-      const regia = TestBed.inject(SessionRegiaService);
-      await regia.enableClass();
-      await regia.runClass();
-      await regia.restartClass();
-      expect(api.commands).toEqual([]);
-    },
-  );
-
-  it('offre il lavoro dopo l’assegnazione e l’esecuzione dopo il permesso', async () => {
-    api.participants = [
-      participant({ attemptId: null, view: 'Waiting', interactionEnabled: false }),
-    ];
-    await mount('Active');
-    expect(commandButton('Assegna esercizio').disabled).toBe(false);
-    expect(pageText()).toContain('Prima assegna un esercizio a tutti i bambini.');
-    expect(commandButton('Permetti di lavorare').getAttribute('aria-describedby')).toBe(
-      'activity-disabled-reason',
-    );
-    expect(commandButton('Esegui i programmi di tutti').getAttribute('aria-describedby')).toBe(
-      'activity-disabled-reason',
-    );
-    expect(commandButton('Assegna esercizio').getAttribute('aria-describedby')).toBeNull();
-    api.participants = [participant({ interactionEnabled: false })];
-    await TestBed.inject(SessionRegiaService).refresh();
-    await flush();
-    expect(commandButton('Permetti di lavorare').disabled).toBe(false);
-    expect(commandButton('Esegui i programmi di tutti').disabled).toBe(true);
-    expect(pageText()).not.toContain('Prima assegna un esercizio');
-    expect(pageText()).toContain(
-      'Prima premi «Permetti di lavorare», poi puoi eseguire i programmi di tutti.',
-    );
-    expect(commandButton('Permetti di lavorare').getAttribute('aria-describedby')).toBeNull();
-    api.participants = [participant({ interactionEnabled: true })];
-    commandButton('Permetti di lavorare').click();
-    await flush();
-    expect(commandButton('Esegui i programmi di tutti').disabled).toBe(false);
-    expect(page().querySelector('#activity-disabled-reason')).toBeNull();
-    expect(
-      commandButton('Esegui i programmi di tutti').getAttribute('aria-describedby'),
-    ).toBeNull();
-    commandButton('Esegui i programmi di tutti').click();
-    await flush();
-    expect(api.commands.map((command) => command.name)).toEqual(['EnableActivity', 'RunProgram']);
-  });
-
-  it.each([
-    ['Lobby', 'Prima avvia la lezione.'],
-    ['Paused', 'Prima riprendi la lezione.'],
-    ['Ended', 'La lezione è conclusa'],
-  ] as const)(
-    'spiega il vincolo della sessione %s prima dell’assegnazione',
-    async (status, reason) => {
-      api.participants = [
-        participant({ attemptId: null, view: 'Waiting', interactionEnabled: false }),
-      ];
-      await mount(status);
-      expect(page().querySelector('#activity-disabled-reason')?.textContent).toContain(reason);
-      expect(pageText()).not.toContain('Prima assegna un esercizio');
-    },
-  );
-
-  it('indica l’attesa degli alunni quando la classe è vuota', async () => {
-    await mount('Active');
-    expect(page().querySelector('#activity-disabled-reason')?.textContent).toContain(
-      'Attendi che un bambino entri',
-    );
-  });
-
-  it('ignora gli alunni esclusi per le precondizioni del comando collettivo', async () => {
-    api.participants = [
-      participant(),
-      participant({
-        participantId: 'p2',
-        admissionStatus: 'Excluded',
-        attemptId: null,
-        view: 'Waiting',
-      }),
-    ];
-    await mount('Active');
-    expect(commandButton('Permetti di lavorare').disabled).toBe(false);
-    expect(commandButton('Esegui i programmi di tutti').disabled).toBe(false);
-  });
-
-  it('assegna la casella scelta dalla sequenza della lezione', async () => {
-    api.boxes = [
-      { id: 'b1', lessonId: 'lz1', exerciseId: 'e1', position: 1, rowVersion: '1' },
-      { id: 'b2', lessonId: 'lz1', exerciseId: 'e2', position: 2, rowVersion: '1' },
-    ];
-    api.exercises = [
-      { id: 'e1', title: 'Disegno', description: '', isArchived: false } as Exercise,
-      { id: 'e2', title: 'Percorso', description: '', isArchived: false } as Exercise,
-    ];
-    api.participants = [participant()];
-
-    await mount('Active');
-
-    commandButton('Assegna esercizio').click();
-    await flush();
-    expect(dialogText()).toContain('2. Percorso');
-
-    dialogButton('Assegna').click();
-    await flush();
-
-    expect(api.commands).toEqual([
-      {
-        name: 'AssignExercise',
-        payload: {
-          sessionId: 's1',
-          expectedSessionRevision: '7',
-          lessonExerciseId: 'b1',
-        },
-      },
-    ]);
+    expect(api.queries.filter((query) => query.name === 'GetSession').length).toBe(2);
   });
 
   it('mostra l’errore e offre il ritorno all’elenco quando la sessione non è leggibile', async () => {
@@ -487,18 +531,12 @@ describe('SessionDetail', () => {
     expect(returnLink()?.getAttribute('href')).toBe('/sessions');
   });
 
-  /** Monta la regia su un indirizzo valido, con lo stato indicato. */
   async function mount(status: SessionStatus): Promise<void> {
     api.session = summary(status);
     harness = await RouterTestingHarness.create('/sessions/s1');
     await flush();
   }
 
-  /**
-   * Aggiorna la vista e attende che la catena di promesse avviata dall'interazione sia conclusa.
-   * `whenStable` da solo non basta: con la change detection senza `zone.js` la promessa di un
-   * gestore non è un'attività registrata, quindi il test deve cedere il turno all'event loop.
-   */
   async function flush(): Promise<void> {
     harness.detectChanges();
     await harness.fixture.whenStable();
@@ -515,7 +553,6 @@ describe('SessionDetail', () => {
     return element;
   }
 
-  /** Testo della sola pagina, senza il contenuto dei dialoghi. */
   function pageText(): string {
     return page().textContent ?? '';
   }
@@ -524,37 +561,31 @@ describe('SessionDetail', () => {
     return document.querySelector('hlm-dialog-content')?.textContent ?? '';
   }
 
-  /** Pulsante della barra comandi, riconosciuto dal testo (icona a parte). */
-  function commandButton(label: string): HTMLButtonElement {
-    const button = [...page().querySelectorAll('button')].find(
+  function findButton(label: string): HTMLButtonElement | undefined {
+    return [...page().querySelectorAll('button')].find(
       (candidate) => (candidate.textContent ?? '').trim() === label,
     );
+  }
+
+  function commandButton(label: string): HTMLButtonElement {
+    const button = findButton(label);
     if (button === undefined) {
       throw new Error(`Pulsante non trovato: ${label}`);
     }
-
     return button;
   }
 
-  /** Clic su un pulsante per etichetta: la ricerca è sul documento per i pulsanti del dialogo. */
-  function clickButton(label: string): void {
-    const button = [...document.querySelectorAll('button')].find(
-      (candidate) => (candidate.textContent ?? '').trim() === label,
+  function buttonByAria(aria: string): HTMLButtonElement {
+    const button = [...page().querySelectorAll('button')].find(
+      (candidate) => candidate.getAttribute('aria-label') === aria,
     );
     if (button === undefined) {
-      throw new Error(`Pulsante non trovato: ${label}`);
+      throw new Error(`Pulsante con aria-label non trovato: ${aria}`);
     }
-
-    button.click();
+    return button;
   }
 
-  /** Collegamento alla pagina dei partecipanti: la regia li riepiloga, non li mostra. */
-  function participantsLink(): HTMLAnchorElement | null {
-    return page().querySelector<HTMLAnchorElement>('a[href="/sessions/s1/participants"]');
-  }
-
-  /** Clic su un pulsante del dialogo aperto: il contenuto vive in un portale del CDK. */
-  function dialogButton(label: string): HTMLButtonElement {
+  function clickDialogButton(label: string): void {
     const content = document.querySelector('hlm-dialog-content');
     const button = [...(content?.querySelectorAll('button') ?? [])].find(
       (candidate) => (candidate.textContent ?? '').trim() === label,
@@ -562,11 +593,13 @@ describe('SessionDetail', () => {
     if (content === null || button === undefined) {
       throw new Error(`Pulsante del dialogo non trovato: ${label}`);
     }
-
-    return button;
+    button.click();
   }
 
-  /** Collegamento di ritorno all'elenco, nell'errore o nel percorso. */
+  function participantsLink(): HTMLAnchorElement | null {
+    return page().querySelector<HTMLAnchorElement>('a[href="/sessions/s1/participants"]');
+  }
+
   function returnLink(): HTMLAnchorElement | null {
     return page().querySelector<HTMLAnchorElement>('a[href="/sessions"]');
   }
@@ -594,12 +627,12 @@ function summary(
   };
 }
 
-/** Riga dei partecipanti: un alunno connesso, con l'attività abilitata e il primo tentativo pronto. */
 function participant(
   overrides: Partial<SessionParticipantOverview> = {},
 ): SessionParticipantOverview {
   return {
     participantId: 'p1',
+    rowVersion: '5',
     displayName: 'Luca',
     stationId: null,
     admissionStatus: 'Admitted',

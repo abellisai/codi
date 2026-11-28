@@ -12,8 +12,9 @@ import { provideIcons } from '@ng-icons/core';
 import {
   lucideCircleCheck,
   lucideCirclePlay,
+  lucideEllipsisVertical,
   lucideEraser,
-  lucideInfo,
+  lucideEye,
   lucideMessageSquare,
   lucidePause,
   lucidePlay,
@@ -26,6 +27,7 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { SessionParticipantOverview } from '@core/api';
 import { DetailHeader, type DetailCrumb } from '@shared/components/detail-header/detail-header';
 import { EmptyState } from '@shared/components';
+import { buildParticipantActions, executeParticipantAction } from './participant-actions';
 import {
   ParticipantCard,
   type ParticipantCardAction,
@@ -62,8 +64,9 @@ import { formatInstant } from './session-format';
     provideIcons({
       lucideCircleCheck,
       lucideCirclePlay,
+      lucideEllipsisVertical,
       lucideEraser,
-      lucideInfo,
+      lucideEye,
       lucideMessageSquare,
       lucidePause,
       lucidePlay,
@@ -159,93 +162,11 @@ export class SessionParticipants implements OnInit {
   }
 
   /**
-   * Azioni offerte per un alunno, come pulsanti con icona ed etichetta visibile. Sono derivate
-   * dallo stato letto dal server, non da un contatore locale: una sessione riletta come conclusa
-   * non riabilita niente.
+   * Azioni offerte per un alunno, condivise con la regia unica e derivate dallo stato confermato
+   * dal server.
    */
   protected actionsFor(participant: SessionParticipantOverview): readonly ParticipantCardAction[] {
-    return [
-      {
-        key: 'rename',
-        label: 'Rinomina l’alunno',
-        icon: 'lucidePencil',
-        enabled: this.regia.canManageParticipant(participant),
-      },
-      {
-        key: 'exclude',
-        label: 'Escludi l’alunno',
-        icon: 'lucideUserX',
-        enabled: this.regia.canManageParticipant(participant),
-        requiresConfirmation: true,
-        confirmTitle: `Escludere ${participant.displayName}?`,
-        confirmLabel: 'Escludi',
-        confirmText:
-          'L’alunno non può più accedere a questa sessione. Il suo lavoro resta nello storico.',
-      },
-      {
-        key: 'enable',
-        label: 'Abilita i controlli',
-        icon: 'lucideCircleCheck',
-        enabled: this.regia.canEnable(participant),
-      },
-      {
-        key: 'run',
-        label: 'Avvia il progetto',
-        icon: 'lucidePlay',
-        enabled: this.regia.canRun(participant),
-      },
-      {
-        key: 'restart',
-        label: 'Riavvia l’esecuzione',
-        icon: 'lucideRotateCcw',
-        enabled: this.regia.canRun(participant),
-      },
-      {
-        key: 'pause',
-        label: 'Metti in pausa l’alunno',
-        icon: 'lucidePause',
-        enabled: this.regia.canPauseParticipant(participant),
-      },
-      {
-        key: 'resume',
-        // Sulla pausa di recupero l'azione ha il nome della sua funzione: sbloccare senza
-        // toccare il lavoro (§12.3). La ripresa da pausa docente resta l'azione abituale.
-        label: participant.recoveryBlocked
-          ? 'Sblocca il recupero (conserva il lavoro)'
-          : 'Riprendi l’alunno',
-        icon: 'lucideCirclePlay',
-        enabled: this.regia.canResumeParticipant(participant),
-      },
-      {
-        key: 'reset',
-        label: 'Azzera il lavoro',
-        icon: 'lucideEraser',
-        enabled: this.regia.canReset(participant),
-        requiresConfirmation: true,
-        confirmText:
-          'Il tentativo corrente viene archiviato e ne comincia uno nuovo dal modello iniziale, ' +
-          'bloccato. Il lavoro precedente resta nello storico e non si riprende.',
-      },
-      {
-        key: 'detail',
-        label: 'Dettaglio dell’alunno',
-        icon: 'lucideInfo',
-        enabled: true,
-        toggle: true,
-      },
-      // CHAT DISABILITATA (2026-11-14, decisione Ale): la chat insegnante-alunno (§8, §15.1) è
-      // sospesa in attesa di rivedere le specifiche. L'azione 'Chat con l'alunno' è commentata:
-      // senza di essa la chat della card non si può aprire. Per riattivarla ripristinare questo
-      // blocco insieme al caso 'chat' in `runAction` e alle bind `chat*` in
-      // `session-participants.html`.
-      // {
-      //   key: 'chat',
-      //   label: 'Chat con l’alunno',
-      //   icon: 'lucideMessageSquare',
-      //   enabled: this.canChat(participant),
-      //   toggle: true,
-      // },
-    ];
+    return buildParticipantActions(participant, this.regia);
   }
 
   /**
@@ -259,40 +180,7 @@ export class SessionParticipants implements OnInit {
 
   /** L'azione richiesta da una card passa al servizio, che la invia con la revisione letta. */
   protected async runAction(event: ParticipantCardActionEvent): Promise<void> {
-    const participant = event.participant;
-
-    switch (event.key) {
-      case 'exclude':
-        await this.regia.updateParticipant(participant);
-        return;
-      case 'enable':
-        await this.regia.enableParticipant(participant);
-        return;
-      case 'run':
-        await this.regia.runParticipant(participant);
-        return;
-      case 'restart':
-        await this.regia.restartParticipant(participant);
-        return;
-      case 'pause':
-        await this.regia.pauseParticipant(participant);
-        return;
-      case 'resume':
-        await this.regia.resumeParticipant(participant);
-        return;
-      case 'reset':
-        await this.regia.resetParticipant(participant);
-        return;
-      case 'detail':
-        await this.regia.toggleDetail(participant);
-        return;
-      case 'chat':
-        await this.chat.toggle(participant.participantId);
-        return;
-      default:
-        // Una chiave sconosciuta non esegue nulla: la pagina non inventa un'azione.
-        return;
-    }
+    await executeParticipantAction(event, this.regia, this.chat);
   }
 
   ngOnInit(): void {

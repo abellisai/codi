@@ -24,14 +24,9 @@ class ApiStub {
   readonly commands: { name: string; payload: Record<string, unknown> }[] = [];
 
   session: SessionSummary = summary('Active');
-
   participants: readonly SessionParticipantOverview[] = [];
-
   detail: SessionParticipantDetail | null = null;
-
   preview: ParticipantPreviewView | null = null;
-
-  /** Rifiuto dei comandi, come un conflitto di stato o una revisione superata. */
   commandFailure: ApiError | null = null;
 
   async executeQuery<TResponse>(
@@ -43,6 +38,9 @@ class ApiStub {
     switch (name) {
       case 'ListSessionParticipants':
         return this.participants as TResponse;
+      case 'ListLessonExercises':
+      case 'ListExercises':
+        return [] as TResponse;
       case 'GetParticipantDetail':
         return this.detail as TResponse;
       case 'GetParticipantPreview':
@@ -85,16 +83,9 @@ class ApiStub {
   }
 }
 
-/**
- * La pagina dei partecipanti si monta da una route vera — la sessione arriva dall'indirizzo — e si
- * prova dalle interazioni sui pulsanti delle card. Il dialogo di conferma vive in un overlay del
- * CDK, quindi le ricerche dei suoi pulsanti avvengono sul documento.
- */
 describe('SessionParticipants', () => {
   let harness!: RouterTestingHarness;
   let api: ApiStub;
-
-  /** Anteprime annunciate dall'hub: le prove ne dichiarano l'arrivo. */
   const previews = signal<readonly WorkspacePreviewReceipt[]>([]);
 
   beforeEach(async () => {
@@ -116,8 +107,6 @@ describe('SessionParticipants', () => {
         },
         { provide: ApiService, useValue: api },
         provideRouter([
-          // La rotta dei partecipanti è più specifica: precede quella della regia, che altrimenti
-          // catturerebbe il prefisso con `pathMatch` di default.
           { path: 'sessions/:sessionId/participants', component: SessionParticipants },
           { path: 'sessions/:sessionId', component: SessionDetail },
         ]),
@@ -125,7 +114,7 @@ describe('SessionParticipants', () => {
     }).compileComponents();
   });
 
-  it('mostra una card per alunno con presenza, stato desiderato e lavoro corrente', async () => {
+  it('mostra una card per alunno con presenza e stato in italiano chiaro', async () => {
     api.participants = [
       participant(),
       participant({
@@ -147,11 +136,11 @@ describe('SessionParticipants', () => {
     expect(page().querySelectorAll('app-participant-card').length).toBe(2);
     expect(pageText()).toContain('Luca');
     expect(pageText()).toContain('Connesso');
-    expect(pageText()).toContain('Exercise · controlli attivi');
-    expect(pageText()).toContain('Tentativo 1 · Ready · progetto rev. 0');
+    expect(pageText()).toContain('Sta lavorando');
+    expect(pageText()).toContain('Tentativo 1 · Pronto');
     expect(pageText()).toContain('Sara');
     expect(pageText()).toContain('Non connesso');
-    expect(pageText()).toContain('Nessun esercizio assegnato');
+    expect(pageText()).toContain('In attesa di esercizio');
   });
 
   it('offre lo stato vuoto quando nessun alunno è entrato', async () => {
@@ -166,8 +155,11 @@ describe('SessionParticipants', () => {
   it('valida il nome, conserva la bozza su rifiuto e rilegge nome e versione dopo il salvataggio', async () => {
     api.participants = [participant()];
     await mount();
+
+    await openMoreMenu('Luca');
     actionButton('Rinomina l’alunno').click();
     await flush();
+
     const input = page().querySelector<HTMLInputElement>('input')!;
     input.value = ' ';
     input.dispatchEvent(new Event('input'));
@@ -177,6 +169,7 @@ describe('SessionParticipants', () => {
     await flush();
     expect(pageText()).toContain('Inserisci un nome da 1 a 30');
     expect(api.commands).toHaveLength(0);
+
     input.value = 'Lucia';
     input.dispatchEvent(new Event('input'));
     api.commandFailure = new ApiError('RowVersionMismatch', 412, 'Versione superata');
@@ -186,6 +179,7 @@ describe('SessionParticipants', () => {
     await flush();
     expect(input.value).toBe('Lucia');
     expect(pageText()).toContain('Versione superata');
+
     api.commandFailure = null;
     page()
       .querySelector('form')!
@@ -203,6 +197,8 @@ describe('SessionParticipants', () => {
     });
     expect(pageText()).toContain('Lucia');
     expect(page().querySelector('form')).toBeNull();
+
+    await openMoreMenu('Lucia');
     actionButton('Escludi l’alunno', 'Lucia').click();
     await flush();
     expect(api.commands.at(-1)?.name).toBe('UpdateParticipant');
@@ -212,10 +208,12 @@ describe('SessionParticipants', () => {
       name: 'ExcludeParticipant',
       payload: { sessionId: 's1', participantId: 'p1', baseRowVersion: '6' },
     });
-    expect(pageText()).toContain('escluso');
+    expect(pageText()).toContain('Escluso');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(actionButton('Rinomina l’alunno', 'Lucia').disabled).toBe(true);
+
     expect(actionButton('Metti in pausa l’alunno', 'Lucia').disabled).toBe(true);
+    await openMoreMenu('Lucia');
+    expect(actionButton('Rinomina l’alunno', 'Lucia').disabled).toBe(true);
   });
 
   it('apre il dettaglio di un alunno e ne mostra i blocchi, rileggendoli all’annuncio dell’hub', async () => {
@@ -228,7 +226,6 @@ describe('SessionParticipants', () => {
     actionButton('Dettaglio dell’alunno').click();
     await flush();
 
-    // Il dettaglio e l'anteprima si leggono per un solo alunno, non per tutte le card (§14.3).
     expect(api.queries.filter((query) => query.name === 'GetParticipantDetail')).toEqual([
       { name: 'GetParticipantDetail', payload: { sessionId: 's1', participantId: 'p1' } },
     ]);
@@ -240,7 +237,6 @@ describe('SessionParticipants', () => {
     expect(pageText()).toContain('quando si avvia');
     expect(pageText()).toContain('parziale');
 
-    // L'hub annuncia una revisione nuova: si rilegge solo per l'alunno aperto.
     api.preview = previewView('2', false);
     previews.set([
       {
@@ -259,10 +255,11 @@ describe('SessionParticipants', () => {
   });
 
   it('esegue l’azione del singolo alunno con la revisione letta e rilegge il server', async () => {
-    api.participants = [participant()];
+    api.participants = [participant({ interactionEnabled: false })];
 
     await mount();
 
+    // Con esercizio assegnato ma bloccato, l'azione primaria contestuale è «Fai lavorare».
     const enable = actionButton('Abilita i controlli');
     expect(enable.disabled).toBe(false);
     enable.click();
@@ -283,7 +280,7 @@ describe('SessionParticipants', () => {
   });
 
   it('mostra un rifiuto e rilegge comunque la sessione', async () => {
-    api.participants = [participant()];
+    api.participants = [participant({ interactionEnabled: false })];
     api.commandFailure = new ApiError(
       'SessionStateConflict',
       409,
@@ -297,8 +294,6 @@ describe('SessionParticipants', () => {
 
     expect(api.commands.length).toBe(1);
     expect(pageText()).toContain('La sessione non è nello stato richiesto.');
-    // Dopo il rifiuto la pagina rilegge sessione e partecipanti: il comando successivo parte dallo
-    // stato confermato dal server, non da quello ipotizzato.
     expect(api.queries.map((query) => query.name)).toEqual([
       'GetSession',
       'ListSessionParticipants',
@@ -307,23 +302,23 @@ describe('SessionParticipants', () => {
     ]);
   });
 
-  it('sulla pausa di recupero offre lo sblocco non distruttivo e mostra il blocco sulla card', async () => {
+  it('sulla pausa di recupero offre lo sblocco non distruttivo in primo piano e mostra il blocco sulla card', async () => {
     api.participants = [participant({ recoveryBlocked: true, interactionEnabled: false })];
 
     await mount();
 
-    // §12.3: dopo il reload il blocco deve vedersi sulla card, non solo nel testo dello stato.
-    expect(pageText()).toContain('blocco di recupero: controlli chiusi, lavoro conservato');
+    expect(pageText()).toContain('Blocco di recupero: controlli chiusi, lavoro conservato');
 
     const unlock = actionButton('Sblocca il recupero (conserva il lavoro)');
     expect(unlock.disabled).toBe(false);
-    // L'abilitazione dei controlli non è un'alternativa allo sblocco: sul blocco è spenta.
+
+    // L'abilitazione dei controlli resta spenta nel menu secondario.
+    await openMoreMenu('Luca');
     expect(actionButton('Abilita i controlli').disabled).toBe(true);
 
     unlock.click();
     await flush();
 
-    // Lo sblocco è la Resume per alunno: nessun tentativo dichiarato, nessun ResetWork (§10.6).
     expect(api.commands).toEqual([
       {
         name: 'Resume',
@@ -332,13 +327,13 @@ describe('SessionParticipants', () => {
     ]);
   });
 
-  it('senza blocco di recupero l’azione dedicata non compare al posto della ripresa abituale', async () => {
+  it('senza blocco di recupero mostra Pausa in primo piano invece dello sblocco', async () => {
     api.participants = [participant()];
 
     await mount();
 
     expect(pageText()).not.toContain('Sblocca il recupero');
-    expect(actionButton('Riprendi l’alunno').disabled).toBe(true);
+    expect(actionButton('Metti in pausa l’alunno').disabled).toBe(false);
   });
 
   it('azzera il lavoro solo dopo la conferma, dichiarando il tentativo mostrato', async () => {
@@ -346,6 +341,7 @@ describe('SessionParticipants', () => {
 
     await mount();
 
+    await openMoreMenu('Luca');
     actionButton('Azzera il lavoro').click();
     await flush();
     expect(dialogText()).toContain('Azzerare il lavoro di Luca?');
@@ -354,8 +350,6 @@ describe('SessionParticipants', () => {
     dialogButton('Azzera').click();
     await flush();
 
-    // Il comando dichiara il tentativo della conferma e la sua versione: il server lo verifica di
-    // nuovo prima di archiviarlo (§10.6).
     expect(api.commands).toEqual([
       {
         name: 'ResetWork',
@@ -379,13 +373,12 @@ describe('SessionParticipants', () => {
     await flush();
     expect(api.queries.filter((query) => query.name === 'GetParticipantDetail').length).toBe(1);
 
-    // L'azzeramento cambia il tentativo: la griglia e il dettaglio aperto si rileggono insieme,
-    // altrimenti la card direbbe «Tentativo 2» e il dettaglio resterebbe su «Tentativi 1».
     api.participants = [
       participant({ attemptId: 'a2', attemptNumber: '2', attemptRowVersion: '1' }),
     ];
     api.detail = { ...detail(), attemptCount: 2 };
 
+    await openMoreMenu('Luca');
     actionButton('Azzera il lavoro').click();
     await flush();
     dialogButton('Azzera').click();
@@ -399,30 +392,26 @@ describe('SessionParticipants', () => {
     harness = await RouterTestingHarness.create('/sessions/s1');
     await flush();
 
-    // Lo stato appartiene al servizio, non alla pagina: la regia lo possiede dopo la lettura.
     const service = TestBed.inject(SessionRegiaService);
     expect(service.participants().length).toBe(1);
 
     await harness.navigateByUrl('/sessions/s1/participants');
     await flush();
 
-    // La pagina dei partecipanti è la stessa istanza del servizio, quindi non ha una copia propria
-    // che possa divergere da quella della regia (§14.1).
     expect(TestBed.inject(SessionRegiaService)).toBe(service);
     expect(pageText()).toContain('Luca');
   });
 
-  /** Monta la pagina dei partecipanti su un indirizzo valido. */
   async function mount(): Promise<void> {
     harness = await RouterTestingHarness.create('/sessions/s1/participants');
     await flush();
   }
 
-  /**
-   * Aggiorna la vista e attende che la catena di promesse avviata dall'interazione sia conclusa.
-   * `whenStable` da solo non basta: con la change detection senza `zone.js` la promessa di un
-   * gestore non è un'attività registrata, quindi il test deve cedere il turno all'event loop.
-   */
+  async function openMoreMenu(name = 'Luca'): Promise<void> {
+    actionButton('Altre azioni', name).click();
+    await flush();
+  }
+
   async function flush(): Promise<void> {
     harness.detectChanges();
     await harness.fixture.whenStable();
@@ -439,7 +428,6 @@ describe('SessionParticipants', () => {
     return element;
   }
 
-  /** Testo della sola pagina, senza il contenuto dei dialoghi. */
   function pageText(): string {
     return page().textContent ?? '';
   }
@@ -448,7 +436,6 @@ describe('SessionParticipants', () => {
     return document.querySelector('hlm-dialog-content')?.textContent ?? '';
   }
 
-  /** Pulsante di una card, riconosciuto dall'etichetta accessibile che porta anche l'alunno. */
   function actionButton(label: string, name = 'Luca'): HTMLButtonElement {
     const aria = `${label}: ${name}`;
     const button = [...page().querySelectorAll('button')].find(
@@ -461,7 +448,6 @@ describe('SessionParticipants', () => {
     return button;
   }
 
-  /** Clic su un pulsante del dialogo aperto: il contenuto vive in un portale del CDK. */
   function dialogButton(label: string): HTMLButtonElement {
     const content = document.querySelector('hlm-dialog-content');
     const button = [...(content?.querySelectorAll('button') ?? [])].find(
@@ -496,7 +482,6 @@ function summary(
   };
 }
 
-/** Riga dei partecipanti: un alunno connesso, con l'attività abilitata e il primo tentativo pronto. */
 function participant(
   overrides: Partial<SessionParticipantOverview> = {},
 ): SessionParticipantOverview {
@@ -528,7 +513,6 @@ function participant(
   };
 }
 
-/** Dettaglio dell'alunno come lo restituisce `GetParticipantDetail` (§10.5). */
 function detail(): SessionParticipantDetail {
   return {
     participant: participant(),
@@ -558,7 +542,6 @@ function detail(): SessionParticipantDetail {
   };
 }
 
-/** Anteprima dei blocchi come la legge il docente: due blocchi e l'indicazione di parzialità. */
 function previewView(projectRevision: string, partial: boolean): ParticipantPreviewView {
   return {
     participantId: 'p1',

@@ -18,6 +18,8 @@ La form conserva il testo dopo un rifiuto del server.
 La conferma del nuovo nome deriva dalla rilettura, insieme alla nuova `rowVersion`.
 L'editor GridPath salva sempre il progetto iniziale vuoto, separato dalla soluzione privata.
 
+Aggiornamento del 28 novembre 2026: la regia della sessione offre l'impostazione facoltativa delle postazioni attese (1–50, in apertura aula e in modifica inline a lezione aperta) con Signal Forms e Spartan Field; finché tutte le postazioni attese non sono collegate, l'avvio degli esercizi resta disabilitato con indicazione chiara di quante ne mancano.
+
 | Pagina | Modelli e operazioni |
 |---|---|
 | Accesso | Nome/password, invio asincrono, errori accessibili, password esatta e reset dopo successo |

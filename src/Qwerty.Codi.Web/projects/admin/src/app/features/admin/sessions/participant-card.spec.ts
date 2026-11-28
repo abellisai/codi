@@ -1,6 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideIcons } from '@ng-icons/core';
-import { lucidePlay, lucidePause, lucideEraser } from '@ng-icons/lucide';
+import {
+  lucideEllipsisVertical,
+  lucideEraser,
+  lucideEye,
+  lucidePause,
+  lucidePlay,
+} from '@ng-icons/lucide';
 import {
   ParticipantMessage,
   ParticipantPreviewView,
@@ -12,17 +18,25 @@ import type { PreviewLine } from './preview-lines';
 
 /**
  * La card è un componente di presentazione: riceve la riga del partecipante e le azioni già
- * decise dalla pagina e le rende. Le prove fissano gli input e leggono il DOM e l'evento emesso,
- * senza montare la pagina intera.
+ * decise dalla pagina e le rende in italiano chiaro, con azioni primarie visibili e azioni
+ * secondarie raccolte nel menu «Altre azioni».
  */
 describe('ParticipantCard', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      providers: [provideIcons({ lucidePlay, lucidePause, lucideEraser })],
+      providers: [
+        provideIcons({
+          lucideEllipsisVertical,
+          lucideEraser,
+          lucideEye,
+          lucidePause,
+          lucidePlay,
+        }),
+      ],
     }).compileComponents();
   });
 
-  it('mostra nome, postazione, presenza, stato desiderato, lavoro e stato osservato', () => {
+  it('mostra nome, postazione, presenza e stato in italiano chiaro senza gergo tecnico', () => {
     const fixture = render({
       participant: participant({
         stationId: 'PC-3',
@@ -49,18 +63,23 @@ describe('ParticipantCard', () => {
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Luca');
-    expect(text).toContain('postazione PC-3');
+    expect(text).toContain('Postazione PC-3');
     expect(text).toContain('Connesso');
-    expect(text).toContain('Exercise · controlli attivi');
-    expect(text).toContain('Tentativo 2 · Running · progetto rev. 5');
-    // Lo stato confermato dall'osservazione è dichiarato a parte da quello desiderato.
-    expect(text).toContain('Completed');
+    expect(text).toContain('Completato');
+    expect(text).toContain('Tentativo 2 · In esecuzione');
+    expect(text).not.toContain('Exercise');
+    expect(text).not.toContain('progetto rev.');
+  });
+
+  it('omette la riga della postazione quando il server non la conosce', () => {
+    const fixture = render({ participant: participant({ stationId: null }) });
+    expect(fixture.nativeElement.textContent as string).not.toContain('postazione');
   });
 
   it('dichiara l’esclusione quando l’ammissione non è «Admitted»', () => {
     const fixture = render({ participant: participant({ admissionStatus: 'Excluded' }) });
 
-    expect(fixture.nativeElement.textContent as string).toContain('escluso');
+    expect(fixture.nativeElement.textContent as string).toContain('Escluso');
   });
 
   it('mostra il blocco di recupero quando l’alunno è bloccato dopo il reload', () => {
@@ -70,7 +89,7 @@ describe('ParticipantCard', () => {
 
     // §12.3: il blocco deve vedersi a colpo d'occhio e dire che il lavoro è conservato.
     expect(fixture.nativeElement.textContent as string).toContain(
-      'blocco di recupero: controlli chiusi, lavoro conservato',
+      'Blocco di recupero: controlli chiusi, lavoro conservato',
     );
     expect((fixture.nativeElement as HTMLElement).querySelector('.flag.recovery')).not.toBeNull();
   });
@@ -81,43 +100,50 @@ describe('ParticipantCard', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.flag.recovery')).toBeNull();
   });
 
-  it('rende le azioni come pulsanti con etichetta accessibile e le disabilita quando non ammesse', () => {
+  it('rende le azioni primarie con etichetta leggibile e disabilita quelle non ammesse', () => {
     const fixture = render({
       participant: participant(),
       actions: [
-        { key: 'run', label: 'Avvia il progetto', icon: 'lucidePlay', enabled: false },
-        { key: 'pause', label: 'Metti in pausa', icon: 'lucidePause', enabled: true },
+        {
+          key: 'detail',
+          label: 'Dettaglio dell’alunno',
+          shortLabel: 'Guarda',
+          icon: 'lucideEye',
+          enabled: true,
+          toggle: true,
+          placement: 'primary',
+        },
+        {
+          key: 'pause',
+          label: 'Metti in pausa',
+          shortLabel: 'Pausa',
+          icon: 'lucidePause',
+          enabled: false,
+          placement: 'primary',
+        },
       ],
     });
 
-    const run = buttonByLabel(fixture, 'Avvia il progetto: Luca');
-    const pause = buttonByLabel(fixture, 'Metti in pausa: Luca');
-    expect(run.disabled).toBe(true);
-    expect(pause.disabled).toBe(false);
+    const detailBtn = buttonByLabel(fixture, 'Dettaglio dell’alunno: Luca');
+    const pauseBtn = buttonByLabel(fixture, 'Metti in pausa: Luca');
+    expect((detailBtn.textContent ?? '').trim()).toBe('Guarda');
+    expect((pauseBtn.textContent ?? '').trim()).toBe('Pausa');
+    expect(detailBtn.disabled).toBe(false);
+    expect(pauseBtn.disabled).toBe(true);
   });
 
-  it('rende le azioni a icona con nome accessibile senza etichetta visibile', () => {
+  it('raccoglie le azioni secondarie nel menu Altre azioni con etichetta completa e conferme', () => {
     const fixture = render({
       participant: participant(),
       actions: [
-        { key: 'run', label: 'Avvia il progetto', icon: 'lucidePlay', enabled: true },
-        { key: 'pause', label: 'Metti in pausa', icon: 'lucidePause', enabled: true },
-      ],
-    });
-
-    // Il testo resta nel nome accessibile e nel tooltip del pulsante.
-    for (const label of ['Avvia il progetto', 'Metti in pausa']) {
-      const button = buttonByLabel(fixture, `${label}: Luca`);
-      const text = (button.textContent ?? '').trim();
-      expect(text).toBe('');
-      expect(button.querySelector('ng-icon')).not.toBeNull();
-    }
-  });
-
-  it('mantiene l’azione con conferma a icona senza etichetta visibile', () => {
-    const fixture = render({
-      participant: participant(),
-      actions: [
+        {
+          key: 'pause',
+          label: 'Metti in pausa',
+          shortLabel: 'Pausa',
+          icon: 'lucidePause',
+          enabled: true,
+          placement: 'primary',
+        },
         {
           key: 'reset',
           label: 'Azzera il lavoro',
@@ -125,14 +151,20 @@ describe('ParticipantCard', () => {
           enabled: true,
           requiresConfirmation: true,
           confirmText: 'Il lavoro dell’alunno sarà archiviato.',
+          placement: 'secondary',
         },
       ],
     });
 
+    // Prima di aprire il menu le azioni secondarie non affollano la card.
+    expect((fixture.nativeElement as HTMLElement).querySelector('.more-menu')).toBeNull();
+
+    buttonByLabel(fixture, 'Altre azioni: Luca').click();
+    fixture.detectChanges();
+
     const trigger = buttonByLabel(fixture, 'Azzera il lavoro: Luca');
-    expect((trigger.textContent ?? '').trim()).toBe('');
+    expect((trigger.textContent ?? '').trim()).toBe('Azzera il lavoro');
     expect(trigger.querySelector('ng-icon')).not.toBeNull();
-    // Il dialogo di conferma resta composto: il trigger vive dentro hlm-dialog.
     expect(trigger.closest('hlm-dialog')).not.toBeNull();
   });
 
@@ -160,7 +192,7 @@ describe('ParticipantCard', () => {
     expect(emitted).toEqual([{ participant: participant(), key: 'run' }]);
   });
 
-  it('mostra dettaglio e blocchi solo per la card selezionata', () => {
+  it('mostra dettaglio tecnico e blocchi solo per la card selezionata', () => {
     const fixture = render({
       participant: participant(),
       isSelected: false,
@@ -178,14 +210,13 @@ describe('ParticipantCard', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(fixture.nativeElement.querySelector('.detail')).not.toBeNull();
     expect(text).toContain('Percorso');
+    expect(text).toContain('rev. 1');
     expect(text).toContain('quando si avvia');
   });
 
   it('dichiara l’assenza di anteprima e distingue un problema di lettura', () => {
-    // Il dettaglio e l'anteprima si vedono solo nella card selezionata.
     const fixture = render({ participant: participant(), isSelected: true, detail: detail() });
 
-    // Senza anteprima pubblicata il docente vede che non c'è nulla, non un errore.
     expect(fixture.nativeElement.textContent as string).toContain('Nessuna anteprima ricevuta');
 
     fixture.componentRef.setInput('preview', previewView());
@@ -214,7 +245,6 @@ describe('ParticipantCard', () => {
     expect(text).toContain('2 messaggi non letti');
     expect(text).toContain('Come sta andando?');
     expect(text).toContain('Ho finito il percorso');
-    // L'autore del docente è «Tu», quello dell'alunno è il suo nome: due autori distinti.
     expect(text).toContain('Tu');
     expect(fixture.nativeElement.querySelectorAll('.chat-message').length).toBe(2);
   });
@@ -226,7 +256,6 @@ describe('ParticipantCard', () => {
       chat: [message()],
     });
 
-    // Il conteggio dei non letti resta visibile anche a chat chiusa: è il motivo per aprirla.
     expect(fixture.nativeElement.querySelector('.chat')).toBeNull();
     expect(fixture.nativeElement.textContent as string).toContain('3 messaggi non letti');
   });
@@ -251,9 +280,7 @@ describe('ParticipantCard', () => {
     sendChat(fixture, '  Bravo, continua così  ');
     await settle(fixture);
 
-    // Il testo è normalizzato dalla form, non dalla card: si invia senza spazi ai bordi.
     expect(emitted).toEqual([{ participant: participant(), text: 'Bravo, continua così' }]);
-    // La bozza resta finché il server non la conferma: la conferma è il thread riletto.
     expect(chatTextarea(fixture).value).toBe('  Bravo, continua così  ');
 
     fixture.componentRef.setInput('chat', [message({ text: 'Bravo, continua così' })]);
@@ -277,7 +304,6 @@ describe('ParticipantCard', () => {
     expect(error?.textContent).toContain('Scrivi un messaggio da inviare all’alunno.');
   });
 
-  /** Monta la card con gli input indicati: la pagina li deciderebbe, la prova li fissa. */
   function render(inputs: {
     participant: SessionParticipantOverview;
     actions?: readonly ParticipantCardAction[];
@@ -310,13 +336,11 @@ describe('ParticipantCard', () => {
     return fixture;
   }
 
-  /** Lascia stabilizzare la change detection senza zone, poi rilegge il DOM. */
   async function settle(fixture: ComponentFixture<ParticipantCard>): Promise<void> {
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  /** Campo di testo della chat: la form della card, non un controllo fuori dal modulo. */
   function chatTextarea(fixture: ComponentFixture<ParticipantCard>): HTMLTextAreaElement {
     const element = (fixture.nativeElement as HTMLElement).querySelector('.chat textarea');
     if (!(element instanceof HTMLTextAreaElement)) {
@@ -326,7 +350,6 @@ describe('ParticipantCard', () => {
     return element;
   }
 
-  /** Digita il testo e invia il modulo come farebbe il docente, senza saltare la validazione. */
   function sendChat(fixture: ComponentFixture<ParticipantCard>, text: string): void {
     const textarea = chatTextarea(fixture);
     textarea.value = text;
@@ -354,7 +377,6 @@ describe('ParticipantCard', () => {
   }
 });
 
-/** Riga dei partecipanti: un alunno connesso, con l'attività abilitata e il primo tentativo pronto. */
 function participant(
   overrides: Partial<SessionParticipantOverview> = {},
 ): SessionParticipantOverview {
@@ -385,7 +407,6 @@ function participant(
   };
 }
 
-/** Dettaglio dell'alunno come lo restituisce `GetParticipantDetail` (§10.5). */
 function detail(): SessionParticipantDetail {
   return {
     participant: participant(),
@@ -415,7 +436,6 @@ function detail(): SessionParticipantDetail {
   };
 }
 
-/** Blocchi già tradotti in italiano: la card non interpreta il progetto Blockly. */
 function lines(): readonly PreviewLine[] {
   return [
     { depth: 0, label: 'quando si avvia' },
@@ -438,7 +458,6 @@ function previewView(): ParticipantPreviewView {
   };
 }
 
-/** Messaggio della chat: lo stesso tipo arriva dalla query e dall'evento dell'hub (§15.1). */
 function message(overrides: Partial<ParticipantMessage> = {}): ParticipantMessage {
   return {
     messageId: 'm1',
