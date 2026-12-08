@@ -12,6 +12,7 @@ import { AttemptTransport } from '../core/attempt-transport';
 import { workspaceDigest } from '../core/attempt-autosave';
 import { WorkspacePreviewPublisher } from '../core/workspace-preview';
 import { ResultFeedback } from '../shared/result-feedback';
+import { QuizCelebration } from './quiz-celebration';
 
 /** Il verbale di risposta dell'alunno, nella forma che il server si aspetta (§13.9). */
 function answerRecord(answer: string): string {
@@ -32,11 +33,11 @@ function answerRecord(answer: string): string {
  * risposta che verrà comunque corretta alla conferma.
  */
 @Component({
-  imports: [ResultFeedback],
+  imports: [QuizCelebration, ResultFeedback],
   selector: 'app-quiz-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="quiz-box">
+    <div class="quiz-box" [class.celebrating]="isCorrect()" [class.wrong-shake]="isWrong()">
       @if (stimulus(); as text) {
         <p class="stimulus" aria-label="Che cosa devi leggere">{{ text }}</p>
       }
@@ -46,17 +47,22 @@ function answerRecord(answer: string): string {
 
       <div class="answer-row">
         <label for="quiz-answer">La tua risposta</label>
-        <input
-          id="quiz-answer"
-          type="text"
-          [attr.inputmode]="numericAnswer() ? 'numeric' : 'text'"
-          autocomplete="off"
-          placeholder="Scrivi qui…"
-          [value]="answer()"
-          [disabled]="!enabled() || busy()"
-          (input)="onInput($event)"
-          (keydown.enter)="confirm()"
-        />
+        <div class="answer-field">
+          <input
+            id="quiz-answer"
+            type="text"
+            [attr.inputmode]="numericAnswer() ? 'numeric' : 'text'"
+            autocomplete="off"
+            placeholder="Scrivi qui…"
+            [value]="answer()"
+            [disabled]="!enabled() || busy()"
+            (input)="onInput($event)"
+            (keydown.enter)="confirm()"
+          />
+          @if (isCorrect()) {
+            <span class="answer-check" aria-hidden="true">✓</span>
+          }
+        </div>
       </div>
 
       <p class="actions quiz-actions">
@@ -68,10 +74,22 @@ function answerRecord(answer: string): string {
         >
           Conferma
         </button>
+        <button
+          class="quiet-button sound-toggle"
+          type="button"
+          [attr.aria-pressed]="soundEnabled()"
+          (click)="toggleSound()"
+        >
+          <span aria-hidden="true">{{ soundEnabled() ? '🔊' : '🔇' }}</span>
+          <span>{{ soundEnabled() ? 'Suono attivo' : 'Suono spento' }}</span>
+        </button>
       </p>
 
       @if (problem(); as message) {
         <p role="alert">{{ message }}</p>
+      }
+      @if (isCorrect()) {
+        <app-quiz-celebration [trigger]="celebrationCount()" [soundEnabled]="soundEnabled()" />
       }
       @if (outcome(); as result) {
         <app-result-feedback
@@ -89,8 +107,19 @@ function answerRecord(answer: string): string {
       align-items: center;
       text-align: center;
       gap: 0.85rem;
+      border-radius: 1.35rem;
+      padding: 0.5rem;
+      transition:
+        background 320ms ease,
+        box-shadow 320ms ease;
+    }
+    .quiz-box.celebrating {
+      background: radial-gradient(circle at 50% 18%, #fffbe6 0%, #edfdf3 55%, transparent 100%);
+      box-shadow: 0 0 0 3px #a7e6bf80;
     }
     .stimulus {
+      position: relative;
+      overflow: hidden;
       margin: 0;
       padding: 1rem 1.75rem;
       min-width: min(100%, 16rem);
@@ -102,6 +131,28 @@ function answerRecord(answer: string): string {
       letter-spacing: 0.22rem;
       font-weight: 800;
       line-height: 1.2;
+      transition:
+        background 260ms ease,
+        border-color 260ms ease,
+        color 260ms ease,
+        box-shadow 260ms ease;
+    }
+    .celebrating .stimulus {
+      background: linear-gradient(135deg, #fff5c4, #dff9ea);
+      border-color: #22a35a;
+      color: #0f5c35;
+      box-shadow:
+        0 10px 24px #16a34a26,
+        0 0 0 4px #ffcb3d55;
+      animation: stimulus-wow 640ms cubic-bezier(0.22, 1.35, 0.36, 1);
+    }
+    .celebrating .stimulus::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 20%, #ffffffb3 48%, transparent 76%);
+      transform: translateX(-120%);
+      animation: shimmer-sweep 950ms ease-out 120ms forwards;
     }
     .prompt {
       margin: 0.2rem 0 0.4rem;
@@ -112,25 +163,120 @@ function answerRecord(answer: string): string {
     .answer-row {
       width: min(100%, 24rem);
     }
+    .answer-field {
+      position: relative;
+    }
     .answer-row input {
       font-size: 1.5rem;
       font-weight: 700;
       text-align: center;
-      padding: 0.75rem 1rem;
+      padding: 0.75rem 2.8rem;
+    }
+    .celebrating .answer-row input {
+      background: #e9fbf0;
+      border-color: #16a34a;
+      color: #0f5c35;
+      box-shadow: 0 0 0 4px #22c55e33;
+      animation: answer-bounce 500ms cubic-bezier(0.22, 1.35, 0.36, 1);
+    }
+    .wrong-shake .answer-field {
+      animation: answer-wobble 420ms ease-in-out;
+    }
+    .answer-check {
+      position: absolute;
+      right: 0.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      width: 2.1rem;
+      height: 2.1rem;
+      border-radius: 50%;
+      background: #16a34a;
+      color: #ffffff;
+      font-size: 1.25rem;
+      font-weight: 800;
+      pointer-events: none;
+      animation: check-pop 420ms cubic-bezier(0.22, 1.45, 0.36, 1) both;
     }
     .quiz-actions {
       justify-content: center;
       margin: 0.25rem 0 0;
     }
-    .quiz-actions button {
+    .quiz-actions .go-action {
       min-width: 13rem;
       font-size: 1.25rem;
+    }
+    .sound-toggle {
+      min-height: 3rem;
+      min-width: 3rem;
     }
     .outcome {
       width: 100%;
       text-align: left;
       font-size: 1.15rem;
       font-weight: 700;
+    }
+    @keyframes stimulus-wow {
+      0% {
+        transform: scale(0.94);
+      }
+      55% {
+        transform: scale(1.06);
+      }
+      100% {
+        transform: scale(1);
+      }
+    }
+    @keyframes shimmer-sweep {
+      to {
+        transform: translateX(130%);
+      }
+    }
+    @keyframes answer-bounce {
+      0% {
+        transform: scale(0.97);
+      }
+      60% {
+        transform: scale(1.04);
+      }
+      100% {
+        transform: scale(1);
+      }
+    }
+    @keyframes answer-wobble {
+      0%,
+      100% {
+        transform: translateX(0);
+      }
+      22% {
+        transform: translateX(-7px);
+      }
+      50% {
+        transform: translateX(7px);
+      }
+      78% {
+        transform: translateX(-4px);
+      }
+    }
+    @keyframes check-pop {
+      0% {
+        opacity: 0;
+        transform: translateY(-50%) scale(0.3);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(-50%) scale(1);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .celebrating .stimulus,
+      .celebrating .stimulus::after,
+      .celebrating .answer-row input,
+      .wrong-shake .answer-field,
+      .answer-check {
+        animation: none !important;
+      }
     }
   `,
 })
@@ -152,6 +298,11 @@ export class QuizPanel {
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
   protected readonly outcome = signal<QuizOutcome | null>(null);
+  protected readonly celebrationCount = signal(0);
+  protected readonly soundEnabled = signal(true);
+
+  protected readonly isCorrect = computed(() => this.outcome()?.correct === true);
+  protected readonly isWrong = computed(() => this.outcome()?.correct === false);
 
   /** Rappresentazione da leggere, dalla definizione pubblicata. */
   protected readonly stimulus = computed(() => this.read('stimulus'));
@@ -191,12 +342,20 @@ export class QuizPanel {
       // esercizio dichiarativo il «progetto» è il verbale, e senza pubblicarlo la card del docente
       // resterebbe vuota. L'anteprima è immediata e non è un salvataggio (§15.5).
       this.preview.publishNow(workspace, true);
-      this.outcome.set(await this.api.executeQuery<QuizOutcome>('GetQuizOutcome', {}));
+      const result = await this.api.executeQuery<QuizOutcome>('GetQuizOutcome', {});
+      this.outcome.set(result);
+      if (result.correct) {
+        this.celebrationCount.update((count) => count + 1);
+      }
     } catch (failure) {
       this.problem.set(toApiError(failure).message);
     } finally {
       this.busy.set(false);
     }
+  }
+
+  protected toggleSound(): void {
+    this.soundEnabled.update((active) => !active);
   }
 
   protected onInput(event: Event): void {

@@ -130,6 +130,44 @@ describe('Pannello della risposta', () => {
 
     expect(page.textContent).toContain('Riprova.');
     expect(page.textContent).not.toContain('Giusto!');
+    expect(page.querySelector('app-quiz-celebration')).toBeNull();
+    expect(page.querySelector('.quiz-box')?.classList.contains('wrong-shake')).toBe(true);
+    expect(page.querySelector('.answer-check')).toBeNull();
+  });
+
+  it('attiva la festa visiva su risposta esatta e la azzera quando si cambia risposta', async () => {
+    const page = await mount(true);
+    const input = page.querySelector('input')!;
+    input.value = '6';
+    input.dispatchEvent(new Event('input'));
+    confirmButton(page).click();
+    await waitForOutcome(page);
+
+    expect(page.querySelector('.quiz-box')?.classList.contains('celebrating')).toBe(true);
+    expect(page.querySelector('.answer-check')).not.toBeNull();
+    expect(page.querySelector('app-quiz-celebration')).not.toBeNull();
+
+    input.value = '7';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(page.querySelector('.quiz-box')?.classList.contains('celebrating')).toBe(false);
+    expect(page.querySelector('.answer-check')).toBeNull();
+    expect(page.querySelector('app-quiz-celebration')).toBeNull();
+  });
+
+  it('permette di disattivare e riattivare il suono celebrativo', async () => {
+    const page = await mount(true);
+    const toggle = page.querySelector<HTMLButtonElement>('.sound-toggle')!;
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.textContent).toContain('Suono attivo');
+
+    toggle.click();
+    fixture.detectChanges();
+
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle.textContent).toContain('Suono spento');
   });
 
   it('non salva nulla quando l’insegnante non lascia lavorare', async () => {
